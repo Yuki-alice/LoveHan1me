@@ -1,5 +1,6 @@
 package lovehan1me
 
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.data.SettingsRepository
 import lovehan1me.data.HJson
 
@@ -120,13 +121,13 @@ object HanimeCacheManager {
      * 加载 HanimeVideo 信息，用于下载后直接在 APP 内观看
      */
     @OptIn(ExperimentalSerializationApi::class)
-    fun loadHanimeVideoInfo(context: Context, videoCode: String): Flow<HanimeVideo?> {
+    fun loadHanimeVideoInfo(context: Context, key: VideoKey): Flow<HanimeVideo?> {
         return flow {
-            val entity = DatabaseRepo.HanimeDownload.find(videoCode)
+            val entity = DatabaseRepo.HanimeDownload.find(key)
             if (entity != null) {
-                val folder = HanimeFileManager.getDownloadVideoFolder(context, videoCode)
+                val folder = HanimeFileManager.getDownloadVideoFolder(context, entity.downloadFolder)
                 val cacheFile = File(folder, CACHE_INFO_FILE)
-                val cacheUri = SafFileManager.getDownloadVideoFileUri(context, videoCode, CACHE_INFO_FILE)
+                val cacheUri = SafFileManager.getDownloadVideoFileUri(context, entity.downloadFolder, CACHE_INFO_FILE)
                 val info = kotlin.runCatching {
                     when {
                         cacheUri != null -> context.contentResolver.openInputStream(cacheUri)?.use {

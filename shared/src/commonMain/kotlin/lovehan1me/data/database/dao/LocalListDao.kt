@@ -24,15 +24,15 @@ interface LocalListDao {
     @Query(
         """
         SELECT l.listCode, l.title, l.desc, l.createdAt, l.updatedAt,
-               (SELECT COUNT(*) FROM LocalListItemEntity i WHERE i.listCode = l.listCode) AS total,
-               (SELECT coverUrl FROM LocalListItemEntity i WHERE i.listCode = l.listCode
+               (SELECT COUNT(*) FROM LocalListItemEntity i WHERE i.listCode = l.listCode AND i.siteId = :siteId) AS total,
+               (SELECT coverUrl FROM LocalListItemEntity i WHERE i.listCode = l.listCode AND i.siteId = :siteId
                 ORDER BY addedAt DESC LIMIT 1) AS coverUrl
         FROM LocalListEntity l
         WHERE l.kind = 'playlist'
         ORDER BY l.createdAt DESC
         """
     )
-    fun observePlaylists(): Flow<List<LocalPlaylistRow>>
+    fun observePlaylists(siteId: String): Flow<List<LocalPlaylistRow>>
 
     @Query(
         """
@@ -65,11 +65,11 @@ interface LocalListDao {
     @Query("DELETE FROM LocalListEntity")
     suspend fun deleteAllPlaylists()
 
-    @Query("SELECT * FROM LocalListItemEntity WHERE listCode = :listCode ORDER BY addedAt DESC")
-    fun observeItems(listCode: String): Flow<List<LocalListItemEntity>>
+    @Query("SELECT * FROM LocalListItemEntity WHERE listCode = :listCode AND siteId = :siteId ORDER BY addedAt DESC")
+    fun observeItems(listCode: String, siteId: String): Flow<List<LocalListItemEntity>>
 
-    @Query("SELECT * FROM LocalListItemEntity WHERE listCode = :listCode ORDER BY addedAt DESC")
-    suspend fun getItems(listCode: String): List<LocalListItemEntity>
+    @Query("SELECT * FROM LocalListItemEntity WHERE listCode = :listCode AND siteId = :siteId ORDER BY addedAt DESC")
+    suspend fun getItems(listCode: String, siteId: String): List<LocalListItemEntity>
 
     /**
      * B7-N1：导出专用的一次性全量读取。
@@ -82,26 +82,26 @@ interface LocalListDao {
     suspend fun getAllItems(): List<LocalListItemEntity>
 
     @Query(
-        "SELECT * FROM LocalListItemEntity WHERE listCode = :listCode AND videoCode = :videoCode LIMIT 1"
+        "SELECT * FROM LocalListItemEntity WHERE listCode = :listCode AND videoCode = :videoCode AND siteId = :siteId LIMIT 1"
     )
-    suspend fun findItem(listCode: String, videoCode: String): LocalListItemEntity?
+    suspend fun findItem(listCode: String, videoCode: String, siteId: String): LocalListItemEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertItem(entity: LocalListItemEntity)
 
-    @Query("DELETE FROM LocalListItemEntity WHERE listCode = :listCode AND videoCode = :videoCode")
-    suspend fun deleteItem(listCode: String, videoCode: String)
+    @Query("DELETE FROM LocalListItemEntity WHERE listCode = :listCode AND videoCode = :videoCode AND siteId = :siteId")
+    suspend fun deleteItem(listCode: String, videoCode: String, siteId: String)
 
-    @Query("SELECT DISTINCT listCode FROM LocalListItemEntity WHERE videoCode = :videoCode")
-    fun observeListCodes(videoCode: String): Flow<List<String>>
-
-    @Query(
-        "SELECT EXISTS(SELECT 1 FROM LocalListItemEntity WHERE listCode = 'likes' AND videoCode = :videoCode)"
-    )
-    fun observeIsFavorite(videoCode: String): Flow<Boolean>
+    @Query("SELECT DISTINCT listCode FROM LocalListItemEntity WHERE videoCode = :videoCode AND siteId = :siteId")
+    fun observeListCodes(videoCode: String, siteId: String): Flow<List<String>>
 
     @Query(
-        "SELECT EXISTS(SELECT 1 FROM LocalListItemEntity WHERE listCode = 'save' AND videoCode = :videoCode)"
+        "SELECT EXISTS(SELECT 1 FROM LocalListItemEntity WHERE listCode = 'likes' AND videoCode = :videoCode AND siteId = :siteId)"
     )
-    fun observeIsWatchLater(videoCode: String): Flow<Boolean>
+    fun observeIsFavorite(videoCode: String, siteId: String): Flow<Boolean>
+
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM LocalListItemEntity WHERE listCode = 'save' AND videoCode = :videoCode AND siteId = :siteId)"
+    )
+    fun observeIsWatchLater(videoCode: String, siteId: String): Flow<Boolean>
 }

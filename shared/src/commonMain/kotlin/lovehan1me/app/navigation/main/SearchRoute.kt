@@ -20,7 +20,9 @@ import lovehan1me.feature.search.AdvancedSearchSheet
 import lovehan1me.feature.search.AdvancedSearchSidePanel
 import lovehan1me.feature.search.SearchScreen
 import lovehan1me.feature.search.SearchViewModel
+import lovehan1me.feature.search.SearchAction
 import lovehan1me.app.sharedViewModel
+import lovehan1me.app.AppFeatureFactory
 import lovehan1me.core.util.rememberCopyTextToClipboard
 import lovehan1me.ui.adaptive.rememberContentWidthDp
 import kotlinx.serialization.json.Json
@@ -41,23 +43,26 @@ fun SearchRouteScreen(
      */
     autoBrowse: Boolean = false,
 ) {
-    val viewModel: SearchViewModel = sharedViewModel(::SearchViewModel)
+    val viewModel: SearchViewModel = sharedViewModel(AppFeatureFactory::search)
     var showAdvancedSearchSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(route.advancedSearchJson) {
         route.advancedSearchJson?.let { json ->
             runCatching { Json.decodeFromString<Map<String, String>>(json) }
                 .onSuccess { params ->
-                    params.forEach { (key, value) ->
-                        when (key.uppercase()) {
-                            "QUERY" -> viewModel.query = value
-                            "GENRE" -> viewModel.genre = value
-                            "SORT" -> viewModel.sort = value
-                            "YEAR" -> viewModel.year = value.toIntOrNull()
-                            "MONTH" -> viewModel.month = value.toIntOrNull()
-                            "DURATION" -> viewModel.duration = value
+                    viewModel.onAction(SearchAction.EditFilters {
+                        params.entries.fold(this) { draft, (key, value) ->
+                            when (key.uppercase()) {
+                                "QUERY" -> draft.copy(query = value)
+                                "GENRE" -> draft.copy(genre = value)
+                                "SORT" -> draft.copy(sort = value)
+                                "YEAR" -> draft.copy(year = value.toIntOrNull())
+                                "MONTH" -> draft.copy(month = value.toIntOrNull())
+                                "DURATION" -> draft.copy(duration = value)
+                                else -> draft
+                            }
                         }
-                    }
+                    })
                 }
         }
     }

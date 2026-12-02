@@ -985,4 +985,9 @@
     <string name="loading_replies">正在加载回复</string>
     <string name="replies_count">%1$d 条回复</string>
     <string name="collapse_replies">收起回复</string>
+    <string name="cf_desktop_window_opening">正在打开独立验证窗口…</string>
+    <string name="cf_desktop_browser_session">请在站点页面完成人机验证。通过后可在同一个窗口继续浏览。</string>
+    <string name="cf_desktop_window_failed">无法打开独立验证窗口。可以重试，或在系统浏览器继续。</string>
+    <string name="cf_desktop_window_invalid">验证地址无效。</string>
+    <string name="cf_desktop_browser_failed">无法打开系统浏览器。</string>
 </resources>

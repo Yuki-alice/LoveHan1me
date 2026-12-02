@@ -1,5 +1,10 @@
 package lovehan1me.worker
 
+import lovehan1me.core.domain.source.SiteId
+import lovehan1me.core.domain.source.VideoKey
+import lovehan1me.core.platform.storageFolderName
+import lovehan1me.core.platform.downloadFolderFor
+import lovehan1me.site.legacyVideoSite
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.content.Context
@@ -93,10 +98,14 @@ class HanimeDownloadWorker(
         val downloadUrl: String?,
         val videoType: String?,
         val hanimeName: String,
-        val videoCode: String,
+        val key: VideoKey,
+        val storageFolder: String,
         val coverUrl: String,
         val groupId: Int = DownloadGroupEntity.DEFAULT_GROUP_ID,
     ) {
+        val workName: String get() =
+            if (storageFolder.isBlank()) key.videoId else "${key.storageFolderName()}:$quality"
+
         companion object {
             fun fromEntity(entity: HanimeDownloadEntity): Args {
                 return Args(
@@ -104,7 +113,8 @@ class HanimeDownloadWorker(
                     downloadUrl = entity.videoUrl,
                     videoType = entity.suffix,
                     hanimeName = entity.title,
-                    videoCode = entity.videoCode,
+                    key = entity.videoKey,
+                    storageFolder = entity.storageFolder,
                     coverUrl = entity.coverUrl,
                     groupId = entity.groupId,
                 )
@@ -129,6 +139,8 @@ class HanimeDownloadWorker(
         const val VIDEO_TYPE = "video_type"
         const val HANIME_NAME = "hanime_name"
         const val VIDEO_CODE = "video_code"
+        const val SITE_ID = "site_id"
+        const val STORAGE_FOLDER = "storage_folder"
         const val COVER_URL = "cover_url"
         const val GROUP_ID = "group_id"
         const val REDOWNLOAD = "redownload"
@@ -186,6 +198,10 @@ class HanimeDownloadWorker(
     private val videoCode by inputData(VIDEO_CODE, EMPTY_STRING)
     private val coverUrl by inputData(COVER_URL, EMPTY_STRING)
     private val groupId by inputData(GROUP_ID, DownloadGroupEntity.DEFAULT_GROUP_ID)
+    private val sourceId by inputData(SITE_ID, EMPTY_STRING)
+    private val storageFolder by inputData(STORAGE_FOLDER, EMPTY_STRING)
+    private val key get() = VideoKey(sourceId.takeIf(String::isNotBlank)?.let(::SiteId) ?: legacyVideoSite(coverUrl, downloadUrl), videoCode)
+    private val folderName get() = key.downloadFolderFor(storageFolder)
 
     private val fastPathCancel by inputData(FAST_PATH_CANCEL, false)
     private val shouldDelete by inputData(DELETE, false)
@@ -214,7 +230,7 @@ class HanimeDownloadWorker(
             var raf: RandomAccessFile? = null
             try {
                 // SAF 优先
-                val safUri = SafFileManager.getDownloadVideoFileUri(context, videoCode, createVideoName(hanimeName, quality, videoType))
+                val safUri = SafFileManager.getDownloadVideoFileUri(context, folderName, createVideoName(hanimeName, quality, videoType))
                 LogUtil.i(TAG,safUri.toString())
                 if (safUri != null) {
                     context.contentResolver.openFileDescriptor(safUri, "rw")?.closeQuietly()
@@ -232,7 +248,9 @@ class HanimeDownloadWorker(
                         coverUri = null,
                         title = hanimeName,
                         addDate = System.currentTimeMillis(),
-                        videoCode = videoCode,
+                        videoCode = key.videoId,
+                        siteId = key.siteId.value,
+                        storageFolder = storageFolder,
                         videoUri = safUri?.toString() ?: file.toUri().toString(),
                         quality = quality,
                         videoUrl = downloadUrl,
@@ -250,11 +268,7 @@ class HanimeDownloadWorker(
                     throw e
                 }
                 e.printStackTrace()
-                if (file.exists() && file.length() == 0L) {
-                    dbScope.launch {
-                        HanimeFileManager.getDownloadVideoFolder(context, videoCode).deleteRecursively()
-                    }
-                }
+                if (file.exists() && file.length() == 0L) file.delete()
             } finally {
                 raf?.closeQuietly()
             }
@@ -302,21 +316,19 @@ class HanimeDownloadWorker(
     private suspend fun download(): Result {
         return withContext(Dispatchers.IO) {
             val file = HanimeFileManager.getDownloadVideoFile(
-                context = context, title = hanimeName, quality = quality, suffix = videoType, videoCode = videoCode
+                context = context, title = hanimeName, quality = quality, suffix = videoType, videoCode = folderName
             )
-            val safUri = SafFileManager.getDownloadVideoFileUri(context, videoCode, createVideoName(hanimeName, quality, videoType))
-            // 检查是否需要重下载
             if (shouldRedownload || shouldDelete) {
-                HanimeFileManager.getDownloadVideoFolder(context, videoCode).deleteRecursively()
-                DatabaseRepo.HanimeDownload.delete(videoCode)
-                if (shouldDelete) {
-                    return@withContext Result.success()
-                }
+                file.delete()
+                SafFileManager.deleteDownloadVideoFile(context, folderName, file.name)
+                DatabaseRepo.HanimeDownload.delete(key, quality)
+                if (shouldDelete) return@withContext Result.success()
             }
+            val safUri = SafFileManager.getDownloadVideoFileUri(context, folderName, file.name)
             var entity = try {
-                DatabaseRepo.HanimeDownload.find(videoCode, quality) ?: run {
+                DatabaseRepo.HanimeDownload.find(key, quality) ?: run {
                     createNewRaf(file)
-                    DatabaseRepo.HanimeDownload.find(videoCode, quality)
+                    DatabaseRepo.HanimeDownload.find(key, quality)
                         ?: return@withContext run {
                             LogUtil.d(TAG, "entity is null, create new raf failed")
                             val reason = getString(Res.string.download_error_file_info)
@@ -330,7 +342,7 @@ class HanimeDownloadWorker(
                 }
             } catch (e: Exception) {
                 if (e.isRetryableNetworkError() && runAttemptCount < MAX_WORK_RETRY_COUNT) {
-                    DatabaseRepo.HanimeDownload.find(videoCode, quality)?.let {
+                    DatabaseRepo.HanimeDownload.find(key, quality)?.let {
                         DatabaseRepo.HanimeDownload.update(it.copy(state = DownloadState.Queued))
                     }
                     return@withContext Result.retry()
@@ -445,7 +457,7 @@ class HanimeDownloadWorker(
                                 setProgress(workDataOf(PROGRESS to progress.toInt()))
                                 updateDownloadNotification(progress.toInt())
                                 DatabaseRepo.HanimeDownload.updateDownloadedLength(
-                                    entity.videoCode, entity.quality, downloadedLength
+                                    entity.videoKey, entity.quality, downloadedLength
                                 )
                                 delayTime = System.currentTimeMillis()
                             }
@@ -584,7 +596,7 @@ class HanimeDownloadWorker(
         launch {
             val pngBytes = CoverImageFetcher.fetchAsPng(entity.coverUrl)
             val (os, uri) = SafFileManager.openOutputStreamForCover(
-                context, entity.videoCode, entity.title
+                context, entity.downloadFolder, entity.title
             )
             // 写入失败不抛：沿用旧行为（原 Drawable.saveTo 内部 catch 后返回 false）
             val isSuccess = if (pngBytes != null && os != null) {

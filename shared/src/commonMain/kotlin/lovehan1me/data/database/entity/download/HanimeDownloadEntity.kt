@@ -1,5 +1,10 @@
 package lovehan1me.data.database.entity.download
 
+import androidx.room.ColumnInfo
+import lovehan1me.core.domain.source.SiteId
+import lovehan1me.core.domain.source.VideoKey
+import lovehan1me.site.legacyVideoSite
+import lovehan1me.core.platform.downloadFolderFor
 import androidx.annotation.IntRange
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -27,7 +32,8 @@ import kotlinx.serialization.Serializable
         )
     ],
     indices = [
-        Index(value = ["groupId"])
+        Index(value = ["groupId"]),
+        Index(value = ["siteId", "videoCode", "quality"]),
     ]
 )
 @TypeConverters(HanimeDownloadEntity.StateTypeConverter::class)
@@ -77,10 +83,6 @@ data class HanimeDownloadEntity(
      * 影片已下载长度
      */
     val downloadedLength: Long,
-//    /**
-//     * 是否正在下载
-//     */
-//    val isDownloading: Boolean = false,
     /**
      * 当前状态
      */
@@ -88,6 +90,12 @@ data class HanimeDownloadEntity(
 
     @PrimaryKey(autoGenerate = true)
     val id: Int = 0,
+    @ColumnInfo(defaultValue = "'hanime1'")
+    val siteId: String = legacyVideoSite(coverUrl, videoUrl).value,
+    /** 旧任务保留原目录名称。 */
+    @ColumnInfo(defaultValue = "''")
+    val storageFolder: String = "",
+
 ) {
     /**
      * 下载进度
@@ -97,6 +105,9 @@ data class HanimeDownloadEntity(
      */
     @get:IntRange(from = 0, to = 100)
     val progress get() = if (length <= 0L) 0 else (downloadedLength * 100 / length).toInt().coerceIn(0, 100)
+
+    val videoKey: VideoKey get() = VideoKey(SiteId(siteId), videoCode)
+    val downloadFolder: String get() = videoKey.downloadFolderFor(storageFolder)
 
     val isDownloading get() = state == DownloadState.Downloading
 

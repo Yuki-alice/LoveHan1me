@@ -97,20 +97,20 @@ object HanimeDownloadManager {
             for (msg in downloadChannel) {
                 when (msg) {
                     is DownloadMsg.Add -> {
-                        if (msg.args.videoCode in activeDownloads) {
-                            LogUtil.d(TAG, "任务已存在：${msg.args.videoCode}")
-                        } else if (waitingQueue.any { it.videoCode == msg.args.videoCode }) {
-                            LogUtil.d(TAG, "任务已在等待队列：${msg.args.videoCode}")
+                        if (msg.args.workName in activeDownloads) {
+                            LogUtil.d(TAG, "任务已存在：${msg.args.workName}")
+                        } else if (waitingQueue.any { it.workName == msg.args.workName }) {
+                            LogUtil.d(TAG, "任务已在等待队列：${msg.args.workName}")
                         } else {
                             // Unknown 代表任务刚添加，未开始状态流转
                             if (activeDownloads.size < maxConcurrentDownloadCount &&
                                 (msg.state == DownloadState.Downloading || msg.state == DownloadState.Unknown)
                             ) {
-                                LogUtil.d(TAG, "添加任务：${msg.args.videoCode}")
-                                activeDownloads[msg.args.videoCode] = msg.args
+                                LogUtil.d(TAG, "添加任务：${msg.args.workName}")
+                                activeDownloads[msg.args.workName] = msg.args
                                 launchDownload(msg.args, msg.redownload, msg.waiting)
                             } else {
-                                LogUtil.d(TAG, "任务已满，加入等待队列：${msg.args.videoCode}")
+                                LogUtil.d(TAG, "任务已满，加入等待队列：${msg.args.workName}")
                                 when (msg.state) {
                                     DownloadState.Downloading -> {
                                         // 之前为 Downloading 的优先级更高
@@ -130,11 +130,11 @@ object HanimeDownloadManager {
                     }
 
                     is DownloadMsg.Resume -> {
-                        if (msg.args.videoCode in activeDownloads) {
-                            LogUtil.d(TAG, "任务已在下载中，无需恢复：${msg.args.videoCode}")
+                        if (msg.args.workName in activeDownloads) {
+                            LogUtil.d(TAG, "任务已在下载中，无需恢复：${msg.args.workName}")
                         } else {
-                            waitingQueue.removeIf { it.videoCode == msg.args.videoCode }
-                            LogUtil.d(TAG, "恢复任务：${msg.args.videoCode}")
+                            waitingQueue.removeIf { it.workName == msg.args.workName }
+                            LogUtil.d(TAG, "恢复任务：${msg.args.workName}")
                             // 如果 active 已满，则暂停一个任务，加入等待队列
                             while (activeDownloads.size >= maxConcurrentDownloadCount && activeDownloads.isNotEmpty()) {
                                 val (videoCode, task) = activeDownloads.entries.first()
@@ -144,29 +144,29 @@ object HanimeDownloadManager {
                                 markQueued(task)
                                 LogUtil.d(TAG, "任务已满，暂停任务：$videoCode")
                             }
-                            activeDownloads[msg.args.videoCode] = msg.args
+                            activeDownloads[msg.args.workName] = msg.args
                             launchDownload(msg.args, redownload = false, waiting = false)
                         }
                     }
 
                     is DownloadMsg.Stop -> {
-                        if (activeDownloads.remove(msg.args.videoCode) != null) {
-                            LogUtil.d(TAG, "停止任务：${msg.args.videoCode}")
+                        if (activeDownloads.remove(msg.args.workName) != null) {
+                            LogUtil.d(TAG, "停止任务：${msg.args.workName}")
                             stopWork(msg.args)
                             processNext()
                         } else {
-                            LogUtil.e(TAG, "停止任务，不应该走到这里：${msg.args.videoCode}")
-                            waitingQueue.removeIf { it.videoCode == msg.args.videoCode }
+                            LogUtil.e(TAG, "停止任务，不应该走到这里：${msg.args.workName}")
+                            waitingQueue.removeIf { it.workName == msg.args.workName }
                             markPaused(msg.args)
                         }
                     }
 
                     is DownloadMsg.Delete -> {
-                        if (activeDownloads.remove(msg.args.videoCode) != null) {
-                            LogUtil.d(TAG, "从正在下载列表中删除任务：${msg.args.videoCode}")
+                        if (activeDownloads.remove(msg.args.workName) != null) {
+                            LogUtil.d(TAG, "从正在下载列表中删除任务：${msg.args.workName}")
                         } else {
-                            waitingQueue.removeIf { it.videoCode == msg.args.videoCode }
-                            LogUtil.d(TAG, "从等待队列中删除任务：${msg.args.videoCode}")
+                            waitingQueue.removeIf { it.workName == msg.args.workName }
+                            LogUtil.d(TAG, "从等待队列中删除任务：${msg.args.workName}")
                         }
                         deleteWork(msg.args)
                         processNext()
@@ -233,7 +233,7 @@ object HanimeDownloadManager {
         LogUtil.d(TAG, "processNext")
         while (activeDownloads.size < maxConcurrentDownloadCount && waitingQueue.isNotEmpty()) {
             val next = waitingQueue.removeFirst()
-            activeDownloads[next.videoCode] = next
+            activeDownloads[next.workName] = next
             launchDownload(next, redownload = false, waiting = false)
         }
     }
@@ -249,20 +249,20 @@ object HanimeDownloadManager {
         scope.launch {
             // 如果当前处于等待状态，则直接启动任务。目的就是为了添加到列表，但不下载
             if (waiting) {
-                LogUtil.d(TAG, "launchDownload (waiting): ${args.videoCode}")
+                LogUtil.d(TAG, "launchDownload (waiting): ${args.workName}")
                 markQueued(args)
             } else {
                 // 使用 semaphore.withPermit 来确保同时只有规定数量的任务在执行
                 semaphore.withPermit {
-                    LogUtil.d(TAG, "launchDownload (start): ${args.videoCode}")
+                    LogUtil.d(TAG, "launchDownload (start): ${args.workName}")
                     // 启动 WorkManager 任务
                     val workId = startWork(args, redownload)
                     // 阻塞等待 WorkManager 任务完成
-                    awaitWorkCompletion(args.videoCode, workId.toString())
+                    awaitWorkCompletion(args.workName, workId.toString())
                 }
                 // 下载完成或取消后，从 active 中移除，并尝试启动下一个任务
-                activeDownloads.remove(args.videoCode)
-                LogUtil.d(TAG, "launchDownload (end): ${args.videoCode}")
+                activeDownloads.remove(args.workName)
+                LogUtil.d(TAG, "launchDownload (end): ${args.workName}")
                 downloadChannel.send(DownloadMsg.ProcessNext)
             }
         }
@@ -283,7 +283,9 @@ object HanimeDownloadManager {
                     HanimeDownloadWorker.DOWNLOAD_URL to args.downloadUrl,
                     HanimeDownloadWorker.VIDEO_TYPE to args.videoType,
                     HanimeDownloadWorker.HANIME_NAME to args.hanimeName,
-                    HanimeDownloadWorker.VIDEO_CODE to args.videoCode,
+                    HanimeDownloadWorker.VIDEO_CODE to args.key.videoId,
+                    HanimeDownloadWorker.SITE_ID to args.key.siteId.value,
+                    HanimeDownloadWorker.STORAGE_FOLDER to args.storageFolder,
                     HanimeDownloadWorker.COVER_URL to args.coverUrl,
                     HanimeDownloadWorker.GROUP_ID to args.groupId,
                     HanimeDownloadWorker.REDOWNLOAD to redownload,
@@ -293,7 +295,7 @@ object HanimeDownloadManager {
             )
         }.apply {
             workManager.beginUniqueWork(
-                args.videoCode, ExistingWorkPolicy.REPLACE, this
+                args.workName, ExistingWorkPolicy.REPLACE, this
             ).enqueue().await()
         }.id
 
@@ -302,9 +304,9 @@ object HanimeDownloadManager {
      */
     private suspend fun stopWork(args: HanimeDownloadWorker.Args) {
         runSuspendCatching {
-            workManager.cancelUniqueWork(args.videoCode).await()
+            workManager.cancelUniqueWork(args.workName).await()
             markPaused(args)
-            LogUtil.d(TAG, "stopWork (cancelUniqueWork): ${args.videoCode}")
+            LogUtil.d(TAG, "stopWork (cancelUniqueWork): ${args.workName}")
         }.onFailure { t -> // 上述方法可能无法取消任务
             t.printStackTrace()
             markPaused(args)
@@ -312,7 +314,7 @@ object HanimeDownloadManager {
     }
 
     private suspend fun markQueued(args: HanimeDownloadWorker.Args) {
-        DatabaseRepo.HanimeDownload.find(args.videoCode, args.quality.orEmpty())?.let { entity ->
+        DatabaseRepo.HanimeDownload.find(args.key, args.quality.orEmpty())?.let { entity ->
             DatabaseRepo.HanimeDownload.update(entity.copy(state = DownloadState.Queued))
         }
     }
@@ -321,7 +323,7 @@ object HanimeDownloadManager {
         args: HanimeDownloadWorker.Args,
         redownload: Boolean = false
     ) {
-        val entity = DatabaseRepo.HanimeDownload.find(args.videoCode, args.quality.orEmpty())
+        val entity = DatabaseRepo.HanimeDownload.find(args.key, args.quality.orEmpty())
         if (entity == null) {
             startWork(args, redownload = redownload, waiting = true)
         } else {
@@ -330,7 +332,7 @@ object HanimeDownloadManager {
     }
 
     private suspend fun markPaused(args: HanimeDownloadWorker.Args) {
-        DatabaseRepo.HanimeDownload.find(args.videoCode, args.quality.orEmpty())?.let { entity ->
+        DatabaseRepo.HanimeDownload.find(args.key, args.quality.orEmpty())?.let { entity ->
             if (entity.state != DownloadState.Finished) {
                 DatabaseRepo.HanimeDownload.update(entity.copy(state = DownloadState.Paused))
             }

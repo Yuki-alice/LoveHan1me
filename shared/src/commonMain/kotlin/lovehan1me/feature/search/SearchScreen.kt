@@ -39,7 +39,7 @@ import lovehan1me.Res
 import lovehan1me.recent_searches
 import lovehan1me.duration
 import lovehan1me.data.SettingsRepository
-import lovehan1me.data.database.entity.SearchHistoryEntity
+import lovehan1me.core.domain.search.SearchHistoryEntry
 import lovehan1me.core.domain.state.PageLoadingState
 import lovehan1me.feature.search.SearchViewModel
 import kotlinx.coroutines.FlowPreview
@@ -152,11 +152,13 @@ fun SearchScreen(
      */
     showFilterButton: Boolean = true,
 ) {
-    val searchState by viewModel.searchStateFlow.collectAsStateWithLifecycle()
-    val searchResults by viewModel.searchFlow.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val searchState = uiState.status
+    val searchResults = uiState.items
+    val filters = uiState.filters
 
     var searchQuery by rememberSaveable(initialQuery) { mutableStateOf(initialQuery ?: "") }
-    var histories by remember { mutableStateOf<List<SearchHistoryEntity>>(emptyList()) }
+    var histories by remember { mutableStateOf<List<SearchHistoryEntry>>(emptyList()) }
     var hasSearched by rememberSaveable(initialQuery) { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     var isSearchFocused by remember { mutableStateOf(false) }
@@ -175,57 +177,43 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     val showPlayedIndicator = SettingsRepository.showPlayedIndicator
 
-    // 搜索执行
-    // C 类修复：分页序号不再由 UI 持有。这里是"从第 1 页开始"（新查询/改筛选/下拉刷新）入口，
-    // 由 VM 自己把 page 归 1 并作废在途请求（见 SearchViewModel.startFirstPage）。
-    fun executeSearch() {
-        viewModel.startFirstPage()
+    fun resetResultScroll() {
+        viewModel.gridFirstVisibleItemIndex = 0
+        viewModel.gridFirstVisibleItemScrollOffset = 0
+        criteriaCollapsedFraction.floatValue = 0f
+        scope.launch { gridState.scrollToItem(0) }
     }
 
     fun doSearch(resetScroll: Boolean = false) {
-        // page 归 1 已在 startFirstPage() 里做，UI 不再写它。
-        viewModel.clearHanimeSearchResult()
-        if (resetScroll) {
-            viewModel.gridFirstVisibleItemIndex = 0
-            viewModel.gridFirstVisibleItemScrollOffset = 0
-            criteriaCollapsedFraction.floatValue = 0f
-            scope.launch {
-                gridState.scrollToItem(0)
-            }
-        }
-        executeSearch()
+        if (resetScroll) resetResultScroll()
+        viewModel.onAction(SearchAction.LoadFirstPage)
     }
 
-    fun hasAdvancedFilters(): Boolean {
-        return viewModel.genre != null ||
-                viewModel.sort != null ||
-                viewModel.duration != null ||
-                viewModel.getSearchDate() != null ||
-                viewModel.tagMap.isNotEmpty() ||
-                viewModel.brandMap.isNotEmpty() ||
-                viewModel.broad
+    fun hasAdvancedFilters(): Boolean = with(viewModel.uiState.value.filters) {
+        genre != null || sort != null || duration != null || date != null ||
+            tagMap.isNotEmpty() || brandMap.isNotEmpty() || broad
     }
 
     val hasSearchResults = searchResults.isNotEmpty() ||
             ((searchState as? PageLoadingState.Success)?.info?.isNotEmpty() == true)
     val filter = remember(
-        viewModel.genre,
-        viewModel.sort,
-        viewModel.duration,
-        viewModel.getSearchDate(),
-        viewModel.broad,
-        viewModel.tagMap.size,
-        viewModel.brandMap.size,
+        filters.genre,
+        filters.sort,
+        filters.duration,
+        filters.date,
+        filters.broad,
+        filters.tagMap.size,
+        filters.brandMap.size,
     ) {
         SearchFilter(
-            genre = viewModel.genre,
-            sort = viewModel.sort,
-            duration = viewModel.duration,
+            genre = filters.genre,
+            sort = filters.sort,
+            duration = filters.duration,
             // 展示用本地化串；判空/请求仍走 wire 值（见 hasAdvancedFilters/getSearchDate）。
             releaseDate = viewModel.displaySearchDate(),
-            tagCount = tagFlatten(viewModel.tagMap).size,
-            brandCount = brandFlatten(viewModel.brandMap).size,
-            broad = viewModel.broad,
+            tagCount = tagFlatten(filters.tagMap).size,
+            brandCount = brandFlatten(filters.brandMap).size,
+            broad = filters.broad,
         )
     }
 
@@ -235,10 +223,10 @@ fun SearchScreen(
         if (query.isNotBlank() && !hasSearched) {
             hasSearched = true
             searchQuery = query
-            viewModel.query = query
+            viewModel.onAction(SearchAction.EditFilters { copy(query = query) })
             focusMgr.clearFocus()
             kb?.hide()
-            viewModel.insertSearchHistory(SearchHistoryEntity(query = query))
+            viewModel.recordSearch(query)
             doSearch()
         }
     }
@@ -265,8 +253,8 @@ fun SearchScreen(
     LaunchedEffect(Unit) {
         viewModel.refreshTriggerFlow.collect {
             hasSearched = true
-            searchQuery = viewModel.query.orEmpty()
-            doSearch(resetScroll = true)
+            searchQuery = viewModel.uiState.value.filters.query.orEmpty()
+            resetResultScroll()
         }
     }
 
@@ -332,17 +320,19 @@ fun SearchScreen(
         clearBrands: Boolean = false,
         clearBroad: Boolean = false,
     ) {
-        if (clearGenre) viewModel.genre = null
-        if (clearSort) viewModel.sort = null
-        if (clearDuration) viewModel.duration = null
-        if (clearReleaseDate) {
-            viewModel.year = null
-            viewModel.month = null
-            viewModel.approxTime = null
-        }
-        if (clearTags) viewModel.tagMap = emptyMap()
-        if (clearBrands) viewModel.brandMap = emptyMap()
-        if (clearBroad) viewModel.broad = false
+        viewModel.onAction(SearchAction.EditFilters {
+            copy(
+                genre = if (clearGenre) null else genre,
+                sort = if (clearSort) null else sort,
+                duration = if (clearDuration) null else duration,
+                year = if (clearReleaseDate) null else year,
+                month = if (clearReleaseDate) null else month,
+                approxTime = if (clearReleaseDate) null else approxTime,
+                tagMap = if (clearTags) emptyMap() else tagMap,
+                brandMap = if (clearBrands) emptyMap() else brandMap,
+                broad = if (clearBroad) false else broad,
+            )
+        })
         doSearch(resetScroll = true)
     }
 
@@ -364,12 +354,11 @@ fun SearchScreen(
             val q = searchQuery.trim()
             val shouldSearch = q.isNotBlank() || hasAdvancedFilters()
             if (shouldSearch) {
-                hasSearched = true; viewModel.query = q.ifBlank { null }
+                hasSearched = true
+                viewModel.onAction(SearchAction.EditFilters { copy(query = q.ifBlank { null }) })
                 focusMgr.clearFocus(); kb?.hide()
                 if (q.isNotBlank()) {
-                    viewModel.insertSearchHistory(
-                        SearchHistoryEntity(query = q)
-                    )
+                    viewModel.recordSearch(q)
                 }
                 doSearch(resetScroll = true)
             }
@@ -432,7 +421,7 @@ fun SearchScreen(
                         // C 类修复：UI 只发一次调用，不再自己 `page++`。
                         // 判重与序号推进都在 VM 内（见 SearchViewModel.loadNextPage）：
                         // 有在途请求时这次触发会被丢弃，于是不会出现"连点两次、两个请求赛跑"。
-                        { viewModel.loadNextPage() },
+                        { viewModel.onAction(SearchAction.LoadNextPage) },
                         searchState !is PageLoadingState.NoMoreData,
                         gridState
                     )
@@ -449,10 +438,13 @@ fun SearchScreen(
                     SearchHistoryList(
                         histories,
                         { query ->
-                            searchQuery = query; hasSearched = true; viewModel.query =
-                            query; focusMgr.clearFocus(); kb?.hide(); viewModel.insertSearchHistory(
-                            SearchHistoryEntity(query = query)
-                        ); doSearch(resetScroll = true)
+                            searchQuery = query
+                            hasSearched = true
+                            viewModel.onAction(SearchAction.EditFilters { copy(query = query) })
+                            focusMgr.clearFocus()
+                            kb?.hide()
+                            viewModel.recordSearch(query)
+                            doSearch(resetScroll = true)
                         },
                         { h ->
                             viewModel.deleteSearchHistory(h); histories =

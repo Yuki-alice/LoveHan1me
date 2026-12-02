@@ -41,6 +41,7 @@ import lovehan1me.login
 // E3 把 HanimeAccount.kt 从扁平包 lovehan1me 挪进 lovehan1me.data，
 // 于是 `login` 同时是「资源访问器」与「写会话的函数」，必须用别名区分。
 import lovehan1me.data.login as persistLogin
+import lovehan1me.site.SiteIdentity
 import lovehan1me.core.domain.exception.CloudflareBlockedException
 import lovehan1me.login_failed
 import lovehan1me.login_success
@@ -84,8 +85,9 @@ fun FormLoginScreen(
         if (isLoggingIn || cleanEmail.isBlank() || password.isBlank()) return
         if (!isEmailValid(cleanEmail) || password.length < MIN_PASSWORD_LENGTH) return
         isLoggingIn = true
+        val siteId = SiteIdentity.currentVideoSite.id
         scope.launch {
-            NetworkRepo.login(cleanEmail, password).collect { state ->
+            NetworkRepo.login(cleanEmail, password, siteId).collect { state ->
                 when (state) {
                     is WebsiteState.Error -> {
                         isLoggingIn = false
@@ -105,7 +107,7 @@ fun FormLoginScreen(
                     }
 
                     is WebsiteState.Success -> {
-                        persistLogin(state.info)
+                        persistLogin(state.info, siteId)
                         isLoggingIn = false
                         AppToast.success(getString(Res.string.login_success))
                         onLoginSucceeded()

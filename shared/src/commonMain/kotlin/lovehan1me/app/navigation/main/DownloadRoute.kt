@@ -37,6 +37,7 @@ import lovehan1me.data.database.entity.download.HanimeDownloadEntity
 import lovehan1me.data.database.entity.download.VideoWithCategories
 import lovehan1me.ui.component.ConfirmDialog
 import lovehan1me.feature.home.DownloadScreen
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.feature.home.download.DownloadEvent
 import lovehan1me.feature.library.DownloadViewModel
 import lovehan1me.core.platform.ExternalOpenOutcome
@@ -52,8 +53,8 @@ import kotlinx.coroutines.withContext
 @Composable
 fun DownloadRouteScreen(
     onBack: () -> Unit,
-    onNavigateToVideo: (String) -> Unit,
-    onNavigateToLocalVideo: (String, String?) -> Unit,
+    onNavigateToVideo: (VideoKey) -> Unit,
+    onNavigateToLocalVideo: (VideoKey, String?) -> Unit,
     /** 外部播放器打开已下载视频（Android=ACTION_VIEW chooser）；null=平台不支持。 */
     onExternalPlayback: ((videoUriPath: String, onNotExist: () -> Unit) -> Unit)? = null,
     /** 从下载目录导入（Android=SAF 扫描）；null=平台不支持。 */
@@ -121,7 +122,7 @@ fun DownloadRouteScreen(
                 }
             }
 
-            is DownloadEvent.OnOpenDownloadedVideo -> onNavigateToVideo(event.video.video.videoCode)
+            is DownloadEvent.OnOpenDownloadedVideo -> onNavigateToVideo(event.video.video.videoKey)
             is DownloadEvent.OnLocalPlayback -> {
                 // 本地播放走“缓存优先”：DB 行 + 文件双判定在各端 videoCacheStore 里做，
                 // 这里只负责把 DB 原始 videoUri 归一化成引擎可播的 file:// 后下发。
@@ -133,7 +134,7 @@ fun DownloadRouteScreen(
                 if (playable.startsWith("local://")) {
                     showVideoNotExistConfirm = event.video
                 } else {
-                    onNavigateToLocalVideo(event.video.video.videoCode, playable)
+                    onNavigateToLocalVideo(event.video.video.videoKey, playable)
                 }
             }
 
@@ -165,7 +166,7 @@ fun DownloadRouteScreen(
             is DownloadEvent.OnDeleteDownloadedVideo -> showDeleteVideoConfirm = event.video
 
             is DownloadEvent.OnMoveVideoGroup -> viewModel.updateVideoGroup(
-                event.video.video.videoCode, event.groupId
+                event.video.video.videoKey, event.groupId
             )
 
             is DownloadEvent.OnRenameGroup -> {
@@ -195,12 +196,11 @@ fun DownloadRouteScreen(
             }
 
             is DownloadEvent.OnBatchDelete -> event.videos.forEach { video ->
-                viewModel.deleteDownloadHanimeBy(video.video.videoCode, video.video.quality)
-                downloadWorkController().deleteVideoFolder(video.video.videoCode)
+                downloadWorkController().deleteTask(video.video)
             }
 
             is DownloadEvent.OnBatchMoveGroup -> event.videos.forEach { video ->
-                viewModel.updateVideoGroup(video.video.videoCode, event.groupId)
+                viewModel.updateVideoGroup(video.video.videoKey, event.groupId)
             }
 
             // 以下事件由 Screen 层自行处理，Route 不关心
@@ -264,7 +264,7 @@ fun DownloadRouteScreen(
             confirmText = stringResource(Res.string.delete),
             dismissText = stringResource(Res.string.cancel),
             onConfirm = {
-                viewModel.deleteDownloadHanimeBy(video.video.videoCode, video.video.quality)
+                viewModel.deleteDownloadHanimeBy(video.video.videoKey, video.video.quality)
                 showVideoNotExistConfirm = null
             },
             onDismiss = { showVideoNotExistConfirm = null },
@@ -279,8 +279,7 @@ fun DownloadRouteScreen(
             confirmText = stringResource(Res.string.confirm),
             dismissText = stringResource(Res.string.cancel),
             onConfirm = {
-                downloadWorkController().deleteVideoFolder(video.video.videoCode)
-                viewModel.deleteDownloadHanimeBy(video.video.videoCode, video.video.quality)
+                downloadWorkController().deleteTask(video.video)
                 showDeleteVideoConfirm = null
             },
             onDismiss = { showDeleteVideoConfirm = null },

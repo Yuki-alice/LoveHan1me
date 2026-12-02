@@ -46,7 +46,6 @@ import lovehan1me.feature.home.homepage.HomeHeroItem
 import lovehan1me.h_chan_load_failed
 import lovehan1me.h_chan_loading
 import lovehan1me.ui.component.PageIndicator
-import lovehan1me.ui.component.PagerAutoScrollEffect
 import lovehan1me.ui.component.RetryableImage
 import lovehan1me.ui.component.rememberHapticFeedback
 import org.jetbrains.compose.resources.painterResource
@@ -57,8 +56,8 @@ import kotlinx.coroutines.launch
  * 显示首页 Hero 轮播。
  *
  * 数据由官网运营位与下方分类行混排而成（见 `buildHomeHeroItems`）：单运营位时
- * 补视频使轮播可翻页。多于一项时无交互自动翻页（[PagerAutoScrollEffect]，
- * 拖动/悬停/后台暂停，移植 misaka 上游 + animeko hover 暂停）。
+ * 补视频使轮播可翻页。多于一项时，页面静止五秒后自动翻页（[BannerAutoplay]）。
+ * 拖动、悬停或切到后台会暂停自动翻页。
  *
  * 高度沿用本仓连续档（窄屏 16:9 不变矮、宽屏 21:9、中超宽封顶），不退回
  * 上游固定 16:9 —— 拖窗口改尺寸时高度不跳变。
@@ -85,11 +84,7 @@ fun BannerCarousel(
     val isHovered by hoverSource.collectIsHoveredAsState()
     val haptic = rememberHapticFeedback()
     val scope = rememberCoroutineScope()
-    PagerAutoScrollEffect(
-        pagerState = pagerState,
-        pageCount = items.size,
-        enabled = !isHovered,
-    )
+    BannerAutoplay(pagerState, items.size, paused = isHovered)
 
     Column(modifier = modifier) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {

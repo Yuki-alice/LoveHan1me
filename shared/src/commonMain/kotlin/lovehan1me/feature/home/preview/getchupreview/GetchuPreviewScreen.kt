@@ -53,14 +53,14 @@ fun GetchuPreviewScreen(
     var dateCode by rememberSaveable { mutableStateOf(currentGetchuDateCode()) }
     var monthMenuExpanded by rememberSaveable { mutableStateOf(false) }
     val currentMonthCode = remember { currentGetchuDateCode() }
-    val state = viewModel.previewFlow.collectAsStateWithLifecycle().value
+    val state = viewModel.uiState.collectAsStateWithLifecycle().value.preview
     val dateLabel = remember(dateCode) { getchuDateLabel(dateCode) }
     val monthOptions = remember(currentMonthCode) { getchuMonthOptions(currentMonthCode) }
     val loadingHint = rememberRandomLoadingHint()
     val isInspectionMode = LocalInspectionMode.current
     val imageLoader = rememberGetchuImageLoader()
     LaunchedEffect(dateCode, isInspectionMode) {
-        if (!isInspectionMode) viewModel.getPreview(dateCode)
+        if (!isInspectionMode) viewModel.onAction(GetchuPreviewAction.LoadMonth(dateCode))
     }
 
     HanimeScaffold(
@@ -118,7 +118,7 @@ fun GetchuPreviewScreen(
             errorMessage = (state as? PageState.Error)?.throwable?.toNetworkErrorMessageRes()?.let {
                 stringResource(it)
             } ?: "",
-            onRetry = { if (!isInspectionMode) viewModel.getPreview(dateCode) },
+            onRetry = { if (!isInspectionMode) viewModel.onAction(GetchuPreviewAction.LoadMonth(dateCode)) },
             modifier = Modifier.fillMaxSize(),
             loadingMessage = loadingHint
             ) {

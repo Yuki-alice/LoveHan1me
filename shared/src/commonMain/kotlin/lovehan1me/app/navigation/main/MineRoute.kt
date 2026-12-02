@@ -82,7 +82,8 @@ fun MineRouteScreen(
     }
 
     // 头像 / 用户名来自首页 VM（与旧抽屉头同源）；未登录时不透传，避免残留上次会话的头像。
-    val homeState by homeViewModel.homePageFlow.collectAsStateWithLifecycle()
+    val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val homeState = homeUiState.page
     val pageInfo = (homeState as? PageState.Success)?.info?.page
     val avatarUrl = if (isLoggedIn) pageInfo?.avatarUrl else null
     val username = if (isLoggedIn) pageInfo?.username else null

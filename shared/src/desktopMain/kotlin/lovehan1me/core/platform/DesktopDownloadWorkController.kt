@@ -1,5 +1,6 @@
 package lovehan1me.core.platform
 
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.core.util.LogUtil
 import lovehan1me.core.constant.DESKTOP_USER_AGENT
 import lovehan1me.core.constant.EMPTY_STRING
@@ -55,7 +56,7 @@ object DesktopDownloadWorkController : DownloadWorkController {
 
     private const val TAG = "DesktopDownload"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val jobs = ConcurrentHashMap<String, Job>()
+    private val jobs = ConcurrentHashMap<Pair<VideoKey, String>, Job>()
 
     @Volatile
     private var maxConcurrent = 2
@@ -127,7 +128,7 @@ object DesktopDownloadWorkController : DownloadWorkController {
 
     override suspend fun addTask(
         video: HanimeVideo,
-        videoCode: String,
+        key: VideoKey,
         quality: String?,
         groupId: Int,
         redownload: Boolean,
@@ -142,8 +143,8 @@ object DesktopDownloadWorkController : DownloadWorkController {
         db.downloadGroupDao.insertDefaultGroup()
 
         if (redownload) {
-            dao.delete(videoCode, q)
-        } else if (dao.find(videoCode, q) != null) {
+            dao.delete(key, q)
+        } else if (dao.find(key, q) != null) {
             return@withContext
         }
 
@@ -155,17 +156,20 @@ object DesktopDownloadWorkController : DownloadWorkController {
             DownloadGroupEntity.DEFAULT_GROUP_ID
         }
 
+        val folder = key.storageFolderName()
         val entity = HanimeDownloadEntity(
             groupId = safeGroupId,
             coverUrl = video.coverUrl,
             title = video.title,
             addDate = Instant.now().toEpochMilli(),
-            videoCode = videoCode,
+            videoCode = key.videoId,
+            siteId = key.siteId.value,
+            storageFolder = folder,
             // 落盘即写绝对路径（缓存解析/本地播放/外部打开三处直接 stat 该字段）：
             // 历史占位 `local://` 已证明会连环炸（解析恒 false → NoContent），不再使用。
             videoUri = File(
-                File(downloadDir(), videoCode),
-                "${sanitizeFileName(video.title)} [$q].$suffix",
+                File(downloadDir(), folder),
+                "${sanitizeFileName(video.title)} [${sanitizeFileName(q)}].${sanitizeFileName(suffix)}",
             ).absolutePath,
             coverUri = null,
             quality = q,
@@ -174,14 +178,13 @@ object DesktopDownloadWorkController : DownloadWorkController {
             downloadedLength = 0L,
             state = DownloadState.Queued,
         )
-        dao.insert(entity)
-        startJob(entity)
+        if (dao.insertIfMissing(entity)) startJob(entity)
     }
 
     override fun pauseTask(entity: HanimeDownloadEntity) {
         jobs.remove(taskKey(entity))?.cancel()
         scope.launch {
-            Han1meDatabases.download.hanimeDownloadDao.find(entity.videoCode, entity.quality)
+            Han1meDatabases.download.hanimeDownloadDao.find(entity.videoKey, entity.quality)
                 ?.takeIf { it.state == DownloadState.Downloading || it.state == DownloadState.Queued }
                 ?.let {
                     Han1meDatabases.download.hanimeDownloadDao.update(
@@ -201,18 +204,14 @@ object DesktopDownloadWorkController : DownloadWorkController {
     override fun deleteTask(entity: HanimeDownloadEntity) {
         jobs.remove(taskKey(entity))?.cancel()
         scope.launch {
-            Han1meDatabases.download.hanimeDownloadDao.delete(entity.videoCode, entity.quality)
-            videoFile(entity).parentFile?.deleteRecursively()
+            Han1meDatabases.download.hanimeDownloadDao.delete(entity.videoKey, entity.quality)
+            videoFile(entity).delete()
         }
-    }
-
-    override fun deleteVideoFolder(videoCode: String) {
-        File(downloadDir(), videoCode).deleteRecursively()
     }
 
     // ── 内部：执行器 ──
 
-    private fun taskKey(entity: HanimeDownloadEntity) = "${entity.videoCode}|${entity.quality}"
+    private fun taskKey(entity: HanimeDownloadEntity) = entity.videoKey to entity.quality
 
     private fun downloadDir(): File {
         val configured = SettingsRepository.current.safDownloadPath
@@ -310,11 +309,14 @@ object DesktopDownloadWorkController : DownloadWorkController {
         val dao = db.hanimeDownloadDao
         var imported = 0
         root.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-            val videoCode = dir.name.trim()
-            if (videoCode.isBlank()) return@forEach
+            val folder = dir.name.trim()
+            if (folder.isBlank()) return@forEach
             dir.listFiles()?.filter(File::isFile)?.forEach { file ->
                 val parsed = DownloadedVideoName.parse(file.name) ?: return@forEach
-                if (dao.find(videoCode, parsed.second) != null) return@forEach
+                val key = videoKeyForDownloadFolder(folder)
+                if (dao.find(key, parsed.second) != null ||
+                    (folder == key.videoId && dao.findLegacyDownload(folder, parsed.second) != null)
+                ) return@forEach
                 val size = file.length()
                 dao.insert(
                     HanimeDownloadEntity(
@@ -323,7 +325,9 @@ object DesktopDownloadWorkController : DownloadWorkController {
                         title = parsed.first,
                         addDate = file.lastModified().takeIf { it > 0L }
                             ?: Instant.now().toEpochMilli(),
-                        videoCode = videoCode,
+                        videoCode = key.videoId,
+                        siteId = key.siteId.value,
+                        storageFolder = folder.takeUnless { it == key.videoId }.orEmpty(),
                         videoUri = file.absolutePath,
                         coverUri = null,
                         quality = parsed.second,
@@ -341,8 +345,8 @@ object DesktopDownloadWorkController : DownloadWorkController {
     }
 
     private fun videoFile(entity: HanimeDownloadEntity): File = File(
-        File(downloadDir(), entity.videoCode),
-        "${sanitizeFileName(entity.title)} [${entity.quality}].${entity.suffix}",
+        File(downloadDir(), entity.downloadFolder),
+        "${sanitizeFileName(entity.title)} [${sanitizeFileName(entity.quality)}].${sanitizeFileName(entity.suffix)}",
     )
 
     private fun startJob(entity: HanimeDownloadEntity) {
@@ -362,7 +366,7 @@ object DesktopDownloadWorkController : DownloadWorkController {
 
     private suspend fun runDownload(entity0: HanimeDownloadEntity) {
         val dao = Han1meDatabases.download.hanimeDownloadDao
-        val entity = dao.find(entity0.videoCode, entity0.quality) ?: return
+        val entity = dao.find(entity0.videoKey, entity0.quality) ?: return
         val file = videoFile(entity)
         file.parentFile?.mkdirs()
 
@@ -415,7 +419,7 @@ object DesktopDownloadWorkController : DownloadWorkController {
                             val now = System.currentTimeMillis()
                             if (now - lastFlush >= 1_000) {
                                 lastFlush = now
-                                dao.updateDownloadedLength(entity.videoCode, entity.quality, downloaded)
+                                dao.updateDownloadedLength(entity.videoKey, entity.quality, downloaded)
                             }
                         }
                     }
@@ -423,7 +427,7 @@ object DesktopDownloadWorkController : DownloadWorkController {
             }
 
             // 正常读完流 = 完成；length 未知（chunked）时用实际字节数回填，否则 UI 进度除零
-            val fresh = dao.find(entity.videoCode, entity.quality)
+            val fresh = dao.find(entity.videoKey, entity.quality)
             if (fresh != null) {
                 val finalLength = maxOf(fresh.length, downloaded)
                 // 完成即回填真实落盘路径（addTask 已预写；存量 local:// 行在此自愈，
@@ -441,7 +445,7 @@ object DesktopDownloadWorkController : DownloadWorkController {
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             // 暂停/删除：pauseTask 已把状态落库，这里只保证不误标失败
-            dao.find(entity.videoCode, entity.quality)?.let {
+            dao.find(entity.videoKey, entity.quality)?.let {
                 if (it.state == DownloadState.Downloading) {
                     dao.update(it.copy(state = DownloadState.Paused, downloadedLength = downloaded))
                 }
@@ -451,7 +455,7 @@ object DesktopDownloadWorkController : DownloadWorkController {
             LogUtil.e(TAG, "download failed: ${entity.title}", e)
             // 带上已下字节：续传靠 downloadedLength 定位，只落 1s 前的进度等于白下最后一段。
             // 文件以 "rwd" 打开，每次 write 已同步落盘，故这里的 downloaded 是真实字节数。
-            dao.find(entity.videoCode, entity.quality)?.let {
+            dao.find(entity.videoKey, entity.quality)?.let {
                 dao.update(it.copy(state = DownloadState.Failed, downloadedLength = downloaded))
             }
         } finally {

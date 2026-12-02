@@ -1,5 +1,10 @@
 package lovehan1me.data
 
+import io.ktor.http.Url
+import lovehan1me.core.domain.model.AccountSession
+import lovehan1me.core.domain.source.SiteId
+import lovehan1me.site.SiteCatalog
+import lovehan1me.site.SiteIdentity
 import lovehan1me.ui.model.SearchGridColumnsConfig
 import lovehan1me.core.domain.model.AppLanguage
 import lovehan1me.core.domain.model.AppSettings
@@ -51,8 +56,8 @@ object SettingsRepository : SettingsStore {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         val loginStateFlow by lazy {
-            store.settings.map { it.isAlreadyLogin }
-                .stateIn(scope, SharingStarted.Eagerly, store.settings.value.isAlreadyLogin)
+            store.settings.map { it.activeAccountSession().isLoggedIn }
+                .stateIn(scope, SharingStarted.Eagerly, store.settings.value.activeAccountSession().isLoggedIn)
         }
 
         val checkInEnabledFlow by lazy {
@@ -162,10 +167,29 @@ object SettingsRepository : SettingsStore {
     val danmakuRenderOptionsFlow get() = active.danmakuRenderOptionsFlow
     val searchFilterPresetsFlow get() = active.searchFilterPresetsFlow
 
-    val isAlreadyLogin get() = current.isAlreadyLogin
+    val isAlreadyLogin get() = current.activeAccountSession().isLoggedIn
     val localListNoticeDismissed get() = current.localListNoticeDismissed
     val usageNoticeAccepted get() = current.usageNoticeAccepted
-    val savedUserId get() = current.savedUserId
+    val savedUserId get() = current.activeAccountSession().userId
+
+    fun loginCookieFor(host: String): String {
+        val settings = current
+        val active = SiteIdentity.videoSiteFor(settings.domainName)
+        val mirrorHost = if (settings.useCustomMirrorSite && settings.customMirrorSite.isNotBlank()) {
+            runCatching { Url(settings.customMirrorSite).host }.getOrNull()
+        } else {
+            null
+        }
+        val site = SiteCatalog.forDomain(host) ?: active.takeIf { host.equals(mirrorHost, ignoreCase = true) }
+        return site?.let { settings.accountSessions[it.accountScope]?.cookie }.orEmpty()
+    }
+
+    suspend fun updateAccountSession(siteId: SiteId, transform: (AccountSession) -> AccountSession) {
+        val scope = accountScopeFor(siteId)
+        update { settings ->
+            settings.copy(accountSessions = settings.accountSessions + (scope to transform(settings.sessionFor(siteId))))
+        }
+    }
     /** 该主机可用的 CF clearance（精确域 → 父域回落），无则 null。 */
     fun cfCookieFor(host: String): String? = current.cfCookies.cfCookieFor(host)
     /** 桌面：CF 验证浏览器采集到的真实 UA（空 = 未采集）。 */
@@ -187,12 +211,15 @@ object SettingsRepository : SettingsStore {
     )
     val showPlayedIndicator get() = current.showPlayedIndicator
     val isCheckInEnabled get() = current.checkInEnabled
-    val baseUrl: String get() {
-        if (current.useCustomMirrorSite && current.customMirrorSite.isNotBlank()) {
-            val value = if (current.appendCustomMirrorPath) current.customMirrorSite else rootUrl(current.customMirrorSite)
+    val baseUrl: String get() = baseUrlFor(current)
+
+    internal fun baseUrlFor(settings: AppSettings): String {
+        val mirror = settings.customMirrorSite
+        if (settings.useCustomMirrorSite && mirror.isNotBlank()) {
+            val value = if (settings.appendCustomMirrorPath) mirror else rootUrl(mirror)
             return value.withTrailingSlash()
         }
-        return current.domainName
+        return settings.domainName
     }
 
     /**
@@ -203,7 +230,11 @@ object SettingsRepository : SettingsStore {
      * 因此**站点身份判定只认本属性**（见 `lovehan1me.site.SiteIdentity`）。
      */
     val domainName get() = current.domainName
-    val homeUrl get() = if (current.useCustomMirrorSite && current.customMirrorSite.isNotBlank()) current.customMirrorSite else baseUrl
+    val homeUrl get() = homeUrlFor(current)
+
+    internal fun homeUrlFor(settings: AppSettings): String =
+        if (settings.useCustomMirrorSite && settings.customMirrorSite.isNotBlank()) settings.customMirrorSite
+        else baseUrlFor(settings)
     val useCustomMirrorSite get() = current.useCustomMirrorSite
     val customMirrorSite get() = current.customMirrorSite
     val appendCustomMirrorPath get() = current.appendCustomMirrorPath
@@ -285,7 +316,8 @@ object SettingsRepository : SettingsStore {
     /** 已读公告键；仓储据此把已读条目从待展示列表里剔掉。 */
     val readAnnouncementKeys get() = current.readAnnouncementKeys
 
-    suspend fun setLoginState(value: Boolean) = update { it.copy(isAlreadyLogin = value) }
+    suspend fun setLoginState(value: Boolean) =
+        updateAccountSession(SiteIdentity.currentVideoSite.id) { it.copy(isLoggedIn = value) }
     suspend fun dismissLocalListNotice() = update { it.copy(localListNoticeDismissed = true) }
     /**
      * 写入某域的 CF clearance，并广播"该域验证已通过"。
@@ -352,7 +384,8 @@ object SettingsRepository : SettingsStore {
     /** 落盘 CF 验证浏览器自报的真实 UA（供 HTTP 层对齐，见 currentHttpUserAgent 的 KDoc）。 */
     suspend fun setDesktopBrowserUserAgent(value: String) =
         update { it.copy(desktopBrowserUserAgent = value.trim()) }
-    suspend fun setSavedUserId(value: String) = update { it.copy(savedUserId = value) }
+    suspend fun setSavedUserId(value: String, siteId: SiteId = SiteIdentity.currentVideoSite.id) =
+        updateAccountSession(siteId) { it.copy(userId = value) }
     suspend fun setUsageNoticeAccepted(value: Boolean) = update { it.copy(usageNoticeAccepted = value) }
     suspend fun setLanguage(value: AppLanguage) = update { it.copy(appLanguage = value) }
     suspend fun setThemeMode(value: ThemeMode) = update { it.copy(themeMode = value) }
@@ -437,3 +470,11 @@ private fun AppSettings.toDanmakuRenderOptions(): DanmakuRenderOptions = Danmaku
     displayAreaPercent = danmakuDisplayAreaPercent,
     speedPercent = danmakuSpeedPercent,
 )
+
+private fun accountScopeFor(siteId: SiteId): String = SiteCatalog.byId(siteId)?.accountScope ?: siteId.value
+
+internal fun AppSettings.sessionFor(siteId: SiteId): AccountSession =
+    accountSessions[accountScopeFor(siteId)] ?: AccountSession()
+
+internal fun AppSettings.activeAccountSession(): AccountSession =
+    sessionFor(SiteIdentity.videoSiteFor(domainName).id)

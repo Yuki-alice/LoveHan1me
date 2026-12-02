@@ -92,11 +92,9 @@ import lovehan1me.filter_selected_count
 import lovehan1me.core.constant.SEARCH_YEAR_RANGE_END
 import lovehan1me.core.constant.SEARCH_YEAR_RANGE_START
 import lovehan1me.data.DatabaseRepo
-import lovehan1me.site.hanime1.HanimeAdvancedSearchRepo
-import lovehan1me.data.database.entity.HanimeAdvancedSearchHistoryEntity
+import lovehan1me.core.domain.search.AdvancedSearchHistoryEntry
 import lovehan1me.core.domain.model.SearchOption
 import lovehan1me.core.domain.model.SearchOption.Companion.flatten
-import lovehan1me.data.database.entity.toSnapshot
 import lovehan1me.ui.component.SelectableTag
 import lovehan1me.ui.component.SettingChoiceItem
 import lovehan1me.ui.component.lazy.LazyColumn
@@ -162,8 +160,7 @@ private fun optionValue(options: List<SearchOption>, searchKey: String?): String
 /**
  * 把 [SearchViewModel] 的当前筛选态映射成 6 个 [FilterBlockSpec]。
  *
- * 维度值都是 Compose State（2026-10-07 起），本函数在组合期读取它们即自动注册依赖，
- * 任何位置改动筛选态都会让这里重新求值 —— 不再需要调用方传版本号来"手动通知"。
+ * 读取同一份筛选状态，用户操作通过 Action 写回 ViewModel。
  *
  * @param openDialog 由调用方决定弹窗挂在哪（底栏弹窗 or 常驻栏各有自己的 dialogState）。
  */
@@ -175,8 +172,10 @@ private fun buildFilterBlocks(
     brandScope: List<SearchScopeSection>,
     openDialog: (AdvancedSearchDialogState) -> Unit,
 ): List<FilterBlockSpec> {
-    val tagKeys = viewModel.tagMap.flatten()
-    val brandKeys = viewModel.brandMap.flatten()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val filters = uiState.filters
+    val tagKeys = filters.tagMap.flatten()
+    val brandKeys = filters.brandMap.flatten()
     val selectedTagOptions = tagScopes.flatMap { it.options }
         .filterTo(mutableSetOf()) { it.searchKey in tagKeys }
     val selectedBrandOptions = viewModel.brands
@@ -185,36 +184,36 @@ private fun buildFilterBlocks(
     return listOf(
         FilterBlockSpec(
             label = labels.genre,
-            value = optionValue(viewModel.genres, viewModel.genre),
-            checked = viewModel.genre != null,
-            onClear = { viewModel.genre = null },
+            value = optionValue(viewModel.genres, filters.genre),
+            checked = filters.genre != null,
+            onClear = { viewModel.onAction(SearchAction.EditFilters { copy(genre = null) }) },
             onOpen = {
                 openDialog(
                     AdvancedSearchDialogState.SingleChoice(
                         key = "genre",
                         titleRes = Res.string.type,
                         options = viewModel.genres,
-                        selectedIndex = viewModel.genres.indexOfFirst { it.searchKey == viewModel.genre },
-                        onSelect = { option -> viewModel.genre = option.searchKey },
-                        onReset = { viewModel.genre = null },
+                        selectedIndex = viewModel.genres.indexOfFirst { it.searchKey == filters.genre },
+                        onSelect = { option -> viewModel.onAction(SearchAction.EditFilters { copy(genre = option.searchKey) }) },
+                        onReset = { viewModel.onAction(SearchAction.EditFilters { copy(genre = null) }) },
                     )
                 )
             },
         ),
         FilterBlockSpec(
             label = labels.sort,
-            value = optionValue(viewModel.sortOptions, viewModel.sort),
-            checked = viewModel.sort != null,
-            onClear = { viewModel.sort = null },
+            value = optionValue(viewModel.sortOptions, filters.sort),
+            checked = filters.sort != null,
+            onClear = { viewModel.onAction(SearchAction.EditFilters { copy(sort = null) }) },
             onOpen = {
                 openDialog(
                     AdvancedSearchDialogState.SingleChoice(
                         key = "sort",
                         titleRes = Res.string.sort_option,
                         options = viewModel.sortOptions,
-                        selectedIndex = viewModel.sortOptions.indexOfFirst { it.searchKey == viewModel.sort },
-                        onSelect = { option -> viewModel.sort = option.searchKey },
-                        onReset = { viewModel.sort = null },
+                        selectedIndex = viewModel.sortOptions.indexOfFirst { it.searchKey == filters.sort },
+                        onSelect = { option -> viewModel.onAction(SearchAction.EditFilters { copy(sort = option.searchKey) }) },
+                        onReset = { viewModel.onAction(SearchAction.EditFilters { copy(sort = null) }) },
                     )
                 )
             },
@@ -222,8 +221,8 @@ private fun buildFilterBlocks(
         FilterBlockSpec(
             label = labels.tag,
             value = if (tagKeys.isNotEmpty()) countLabel(tagKeys.size) else null,
-            checked = viewModel.tagMap.isNotEmpty(),
-            onClear = { viewModel.tagMap = emptyMap() },
+            checked = filters.tagMap.isNotEmpty(),
+            onClear = { viewModel.onAction(SearchAction.EditFilters { copy(tagMap = emptyMap()) }) },
             onOpen = {
                 openDialog(
                     AdvancedSearchDialogState.MultiChoice(
@@ -231,13 +230,13 @@ private fun buildFilterBlocks(
                         titleRes = Res.string.tag,
                         scopes = tagScopes,
                         selected = selectedTagOptions,
-                        broad = viewModel.broad,
+                        broad = filters.broad,
                         showBroad = true,
                         onSave = { selected, broad ->
-                            viewModel.broad = broad
-                            viewModel.tagMap = groupSelectedTagOptions(selected, viewModel.tags)
+                            val tagMap = groupSelectedTagOptions(selected, viewModel.tags)
+                            viewModel.onAction(SearchAction.EditFilters { copy(broad = broad, tagMap = tagMap) })
                         },
-                        onReset = { viewModel.tagMap = emptyMap() },
+                        onReset = { viewModel.onAction(SearchAction.EditFilters { copy(tagMap = emptyMap()) }) },
                     )
                 )
             },
@@ -245,8 +244,8 @@ private fun buildFilterBlocks(
         FilterBlockSpec(
             label = labels.brand,
             value = if (brandKeys.isNotEmpty()) countLabel(brandKeys.size) else null,
-            checked = viewModel.brandMap.isNotEmpty(),
-            onClear = { viewModel.brandMap = emptyMap() },
+            checked = filters.brandMap.isNotEmpty(),
+            onClear = { viewModel.onAction(SearchAction.EditFilters { copy(brandMap = emptyMap()) }) },
             onOpen = {
                 openDialog(
                     AdvancedSearchDialogState.MultiChoice(
@@ -257,8 +256,8 @@ private fun buildFilterBlocks(
                         broad = false,
                         // 品牌没有「宽泛配对」语义（站点只对 tags[] 生效），显示开关会误导。
                         showBroad = false,
-                        onSave = { selected, _ -> viewModel.brandMap = mutableMapOf(0 to selected) },
-                        onReset = { viewModel.brandMap = emptyMap() },
+                        onSave = { selected, _ -> viewModel.onAction(SearchAction.EditFilters { copy(brandMap = mapOf(0 to selected)) }) },
+                        onReset = { viewModel.onAction(SearchAction.EditFilters { copy(brandMap = emptyMap()) }) },
                     )
                 )
             },
@@ -266,34 +265,26 @@ private fun buildFilterBlocks(
         FilterBlockSpec(
             label = labels.releaseDate,
             value = viewModel.displaySearchDate(),
-            checked = viewModel.year != null || viewModel.month != null || viewModel.approxTime != null,
+            checked = filters.year != null || filters.month != null || filters.approxTime != null,
             onClear = {
-                viewModel.year = null
-                viewModel.month = null
-                viewModel.approxTime = null
+                viewModel.onAction(SearchAction.EditFilters { copy(year = null, month = null, approxTime = null) })
             },
             onOpen = {
                 openDialog(
                     AdvancedSearchDialogState.ReleaseDate(
                         key = "date",
                         options = viewModel.timeList,
-                        initialApproximate = viewModel.approxTime,
-                        initialYear = viewModel.year,
-                        initialMonth = viewModel.month,
+                        initialApproximate = filters.approxTime,
+                        initialYear = filters.year,
+                        initialMonth = filters.month,
                         onSaveApproximate = { searchKey ->
-                            viewModel.approxTime = searchKey
-                            viewModel.year = null
-                            viewModel.month = null
+                            viewModel.onAction(SearchAction.EditFilters { copy(approxTime = searchKey, year = null, month = null) })
                         },
                         onSaveSpecific = { year, month ->
-                            viewModel.year = year
-                            viewModel.month = month
-                            viewModel.approxTime = null
+                            viewModel.onAction(SearchAction.EditFilters { copy(year = year, month = month, approxTime = null) })
                         },
                         onReset = {
-                            viewModel.year = null
-                            viewModel.month = null
-                            viewModel.approxTime = null
+                            viewModel.onAction(SearchAction.EditFilters { copy(year = null, month = null, approxTime = null) })
                         },
                     )
                 )
@@ -301,18 +292,18 @@ private fun buildFilterBlocks(
         ),
         FilterBlockSpec(
             label = labels.duration,
-            value = optionValue(viewModel.durations, viewModel.duration),
-            checked = viewModel.duration != null,
-            onClear = { viewModel.duration = null },
+            value = optionValue(viewModel.durations, filters.duration),
+            checked = filters.duration != null,
+            onClear = { viewModel.onAction(SearchAction.EditFilters { copy(duration = null) }) },
             onOpen = {
                 openDialog(
                     AdvancedSearchDialogState.SingleChoice(
                         key = "duration",
                         titleRes = Res.string.duration,
                         options = viewModel.durations,
-                        selectedIndex = viewModel.durations.indexOfFirst { it.searchKey == viewModel.duration },
-                        onSelect = { option -> viewModel.duration = option.searchKey },
-                        onReset = { viewModel.duration = null },
+                        selectedIndex = viewModel.durations.indexOfFirst { it.searchKey == filters.duration },
+                        onSelect = { option -> viewModel.onAction(SearchAction.EditFilters { copy(duration = option.searchKey) }) },
+                        onReset = { viewModel.onAction(SearchAction.EditFilters { copy(duration = null) }) },
                     )
                 )
             },
@@ -335,7 +326,7 @@ fun AdvancedSearchSheet(
 ) {
     val scope = rememberCoroutineScope()
     val histories by remember {
-        HanimeAdvancedSearchRepo.getSearchHistories()
+        viewModel.observeAdvancedHistory()
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     var dialogState by remember { mutableStateOf<AdvancedSearchDialogState?>(null) }
     val sheetState = rememberBottomSheetState(
@@ -408,13 +399,9 @@ fun AdvancedSearchSheet(
                             AdvancedSearchHistorySection(
                                 histories = histories,
                                 viewModel = viewModel,
-                                onDeleteHistory = { history ->
-                                    scope.launch {
-                                        HanimeAdvancedSearchRepo.deleteHistory(history.id)
-                                    }
-                                },
+                                onDeleteHistory = { viewModel.deleteAdvancedHistory(it.id) },
                                 onSelectHistory = { history ->
-                                    applySnapshotAndSearch(viewModel, history.toSnapshot())
+                                    applySnapshotAndSearch(viewModel, history.filters)
                                     onDismiss()
                                 },
                             )
@@ -459,11 +446,11 @@ fun AdvancedSearchSheet(
                     onReset = {
                         updateSelection {
                             blocks.forEach { it.onClear() }
-                            viewModel.broad = false
+                            viewModel.onAction(SearchAction.EditFilters { copy(broad = false) })
                         }
                     },
                     onSearch = {
-                        triggerSearchWithHistory(viewModel)
+                        viewModel.onAction(SearchAction.SubmitFilters)
                         onDismiss()
                     },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -478,7 +465,7 @@ fun AdvancedSearchSheet(
  * 不经底栏弹窗，直接嵌在发现页左侧（对齐 hanime1.me/search 的常驻筛选区）。
  *
  * 自带 dialogState：各芯片点开的单选/多选/日期弹窗挂在这里，与底栏弹窗互不干扰。
- * 点搜索按钮即 triggerNewSearch（经 refreshTriggerFlow 驱动结果网格刷新）+ 写高级搜索历史。
+ * 提交筛选后，ViewModel 同时发起搜索并写入高级搜索历史。
  */
 @Composable
 fun AdvancedSearchSidePanel(
@@ -563,10 +550,10 @@ fun AdvancedSearchSidePanel(
             onReset = {
                 updateSelection {
                     blocks.forEach { it.onClear() }
-                    viewModel.broad = false
+                    viewModel.onAction(SearchAction.EditFilters { copy(broad = false) })
                 }
             },
-            onSearch = { triggerSearchWithHistory(viewModel) },
+            onSearch = { viewModel.onAction(SearchAction.SubmitFilters) },
         )
     }
 }
@@ -579,27 +566,7 @@ fun AdvancedSearchSidePanel(
  */
 private fun applySnapshotAndSearch(viewModel: SearchViewModel, snapshot: SearchFilterSnapshot) {
     viewModel.restoreSearchMap(snapshot)
-    triggerSearchWithHistory(viewModel)
-}
-
-/**
- * 用**当前**筛选态重搜并写高级搜索历史（两处「搜索」按钮用）。
- *
- * 与 [applySnapshotAndSearch] 分开，是为了不改变「搜索按钮直接读当前态」这一既有语义
- * （不绕 `currentFilterSnapshot()` 往返一遍）。
- */
-private fun triggerSearchWithHistory(viewModel: SearchViewModel) {
-    viewModel.triggerNewSearch()
-    viewModel.insertAdvancedSearchHistory(
-        viewModel.query,
-        viewModel.genre,
-        viewModel.sort,
-        viewModel.broad,
-        viewModel.getSearchDate(),
-        viewModel.duration,
-        viewModel.tagMap.flatten().map { SearchOption(searchKey = it) }.toSet(),
-        viewModel.brandMap.flatten().map { SearchOption(searchKey = it) }.toSet(),
-    )
+    viewModel.onAction(SearchAction.SubmitFilters)
 }
 
 @Composable
@@ -1006,10 +973,10 @@ private fun AdvancedSearchDialogDismissButtons(
 
 @Composable
 private fun AdvancedSearchHistorySection(
-    histories: List<HanimeAdvancedSearchHistoryEntity>,
+    histories: List<AdvancedSearchHistoryEntry>,
     viewModel: SearchViewModel,
-    onDeleteHistory: (HanimeAdvancedSearchHistoryEntity) -> Unit,
-    onSelectHistory: (HanimeAdvancedSearchHistoryEntity) -> Unit,
+    onDeleteHistory: (AdvancedSearchHistoryEntry) -> Unit,
+    onSelectHistory: (AdvancedSearchHistoryEntry) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
@@ -1024,8 +991,8 @@ private fun AdvancedSearchHistorySection(
         ) {
             items(histories, key = { it.id }) { history ->
                 AdvancedSearchHistoryCard(
-                    query = history.query,
-                    conditions = historyDisplayConditions(history, viewModel, allTagOptions),
+                    query = history.filters.query,
+                    conditions = historyDisplayConditions(history.filters, viewModel, allTagOptions),
                     onDelete = { onDeleteHistory(history) },
                     onClick = { onSelectHistory(history) },
                 )
@@ -1043,7 +1010,7 @@ private fun AdvancedSearchHistorySection(
  */
 @Composable
 private fun historyDisplayConditions(
-    history: HanimeAdvancedSearchHistoryEntity,
+    history: SearchFilterSnapshot,
     viewModel: SearchViewModel,
     allTagOptions: List<SearchOption>,
 ): List<String> {

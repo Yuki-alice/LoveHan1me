@@ -1,8 +1,14 @@
 package lovehan1me.site
 
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import lovehan1me.core.domain.model.AppSettings
+import lovehan1me.core.domain.model.VideoSiteMirror
 import lovehan1me.core.constant.HanimeConstants
 import lovehan1me.core.platform.rebuildSystemProxy
 import lovehan1me.core.util.TagLocalizer
@@ -57,6 +63,7 @@ import lovehan1me.feature.video.PreviewCommentPrefetcher
 object SiteSwitcher {
 
     private val _generation = MutableStateFlow(0)
+    private val switchMutex = Mutex()
 
     /**
      * 数据源代次。每次切换完成 +1。
@@ -67,53 +74,20 @@ object SiteSwitcher {
     val generation: StateFlow<Int> = _generation.asStateFlow()
 
     /**
-     * 网域之外的可选配置项。传 `null` 表示「保持当前值不动」
-     * （「切换站点」按钮只换站、不改镜像配置）。
-     */
-    data class MirrorSettings(
-        val useCustomMirrorSite: Boolean,
-        val customMirrorSite: String,
-        val appendCustomMirrorPath: Boolean,
-    )
-
-    /**
      * 切换到 [domain]（形如 `https://javchu.com/`）。
      *
      * @param domain 目标网域，来自网域下拉或「切换站点」按钮的解析结果。
-     * @param mirror 自定义镜像配置；`null` 表示不改。
+     * @param mirror 为目标站点保存的镜像配置。省略时沿用目标站点已保存的配置。
      * @param onBeforeRecompose 在递增 [generation] **之前**执行的收尾动作
      *   （UI 侧用来撤下对话框等）。切换完成后才触发重组。
      */
     suspend fun switchTo(
         domain: String,
-        mirror: MirrorSettings? = null,
+        mirror: VideoSiteMirror? = null,
         onBeforeRecompose: suspend () -> Unit = {},
-    ) {
+    ) = switchMutex.withLock {
         val previous = SettingsRepository.domainName
-
-        // 1) 落配置。selectedBaseUrl 的语义对齐上游 `MainActivity.kt:212-225`
-        //    （`confirmSiteSwitch`，真行号；本注释此前误写成 `:163-166`，那里其实是
-        //    生物识别代码 —— 引用上游务必核对，别凭印象写行号）：
-        //      if (currentSite in ANIME_URL) it.copy(selectedBaseUrl = currentSite, domainName = avSite)
-        //      else it.copy(selectedBaseUrl = selectedBaseUrl, domainName = selectedBaseUrl)
-        //    即**只在「从番剧站离开」时记住旧站**，作为回程目标；从 AV 站切回时不覆写，
-        //    否则会把回程目标也写成 AV 站、原地打转。
-        //
-        //    与上游的**路径差异**（语义等价，实现更显式）：上游在同一个 `if/else` 里
-        //    同时算 domainName 与 selectedBaseUrl，回程时 domainName 取自 selectedBaseUrl；
-        //    本实现把「目标是谁」提到 `resolveToggleTarget()` 先算好、由 `domain` 传入，
-        //    这里只负责「要不要记住旧站」。好处是兜底逻辑（回程目标为空/指向 AV 站时
-        //    退回番剧主站）只在一处，调用方（网域下拉、切站按钮）共用同一条路径。
-        //    判定用 domainName 而非 baseUrl —— 后者会被自定义镜像覆盖（见 SiteIdentity）。
-        SettingsRepository.update {
-            it.copy(
-                domainName = domain,
-                selectedBaseUrl = if (SiteIdentity.isAnimeSite(previous)) previous else it.selectedBaseUrl,
-                useCustomMirrorSite = mirror?.useCustomMirrorSite ?: it.useCustomMirrorSite,
-                customMirrorSite = mirror?.customMirrorSite ?: it.customMirrorSite,
-                appendCustomMirrorPath = mirror?.appendCustomMirrorPath ?: it.appendCustomMirrorPath,
-            )
-        }
+        SettingsRepository.update { selectVideoSite(it, domain, mirror) }
 
         // 2) 复位"出口现实变了"的全部状态：[rebuildSystemProxy] 现在分两层——
         //    common 层归零各域熔断/择优健康度（跨平台，iOS 同样生效），
@@ -123,11 +97,33 @@ object SiteSwitcher {
         rebuildSystemProxy()
         ensureEchGateway()
 
+        resetSiteState(previous, domain)
+        onBeforeRecompose()
+        _generation.value++
+    }
+
+    /** 配置恢复修改来源时，与手动切站经过同一套状态重建。 */
+    internal suspend fun applyExternalSettings(apply: suspend () -> Unit) = switchMutex.withLock {
+        val previous = SettingsRepository.domainName
+        try {
+            apply()
+        } finally {
+            withContext(NonCancellable) {
+                val current = SettingsRepository.domainName
+                rebuildSystemProxy()
+                if (SiteIdentity.videoSiteFor(previous).id != SiteIdentity.videoSiteFor(current).id) {
+                    ensureEchGateway()
+                    resetSiteState(previous, current)
+                    _generation.value++
+                }
+            }
+        }
+    }
+
+    private suspend fun resetSiteState(previous: String, domain: String) {
         // 3) 清进程级站点凭据，但**保留登录态**。
         //
-        //    javchu 与 hanime 后端共用同一套账号（订阅 / 历史 / 收藏互通，实站验证），
-        //    同一个会话 ID 两边都认；`loginCookie` 又是按 host 重写的全局值，
-        //    DataStore 里的 `isAlreadyLogin / loginCookie / savedUserId` 必须原样保留。
+        //    Hanime1 与 javchu 在目录中使用相同的账号分组；持久会话按分组保存。
         //    之前这里调 `logout()` 是登录丢失的根因 —— 它还跟"等价于重启"矛盾：
         //    上游杀进程根本不清 DataStore，登录本来就该留下来。
         //
@@ -144,10 +140,6 @@ object SiteSwitcher {
         // 4) 清进程级、非按站点分键的缓存
         TagLocalizer.invalidate()
         PreviewCommentPrefetcher.reset()
-
-        // 5) 收尾 + 通知 UI 软重启
-        onBeforeRecompose()
-        _generation.value++
     }
 
     /**
@@ -168,17 +160,19 @@ object SiteSwitcher {
      * 调用约束：只由"当前域不可达"触发（见 [AutoMirrorSwitch]），且由发起方在切换后
      * 自行刷新当前内容；不做后台静默切换。
      */
-    suspend fun autoSwitchTo(domain: String) {
-        val target = domain.trim()
-        if (target.isBlank() || target == SettingsRepository.domainName) return
+    internal suspend fun autoSwitchTo(domain: String, expectedDomain: String): Boolean = switchMutex.withLock {
+        val current = SettingsRepository.current
+        val site = SiteCatalog.forDomain(expectedDomain) ?: return@withLock false
+        if (current.domainName != expectedDomain || current.useCustomMirrorSite ||
+            domain == expectedDomain || domain !in site.baseUrls
+        ) {
+            return@withLock false
+        }
 
-        // 1) 只改站点坐标。`selectedBaseUrl` 刻意不动 —— 保留用户回程意图。
-        SettingsRepository.update { it.copy(domainName = target) }
-
-        // 2) 复位"出口现实变了"的状态：与 [switchTo] 第 2 步同源（common 层清熔断健康度，
-        //    平台层清系统代理属性 / CDN 探测缓存 / DoH 冷却），并确保网关在运行。
+        SettingsRepository.update { it.copy(domainName = domain) }
         rebuildSystemProxy()
         ensureEchGateway()
+        true
     }
 
     /**
@@ -193,12 +187,33 @@ object SiteSwitcher {
     fun resolveToggleTarget(): String {
         if (!SiteIdentity.isAvSite) return HanimeConstants.AV_URL
         val remembered = SettingsRepository.selectedBaseUrl
-        return if (remembered.isNotBlank() && !SiteIdentity.isAvSite(remembered)) remembered
-        else HanimeConstants.HANIME_URL.first()
+        return if (SiteIdentity.isAnimeSite(remembered)) remembered
+        else SiteCatalog.Hanime1.primaryBaseUrl
     }
 
     /** 按 [resolveToggleTarget] 一键切换（「我的」页账号卡按钮的语义）。 */
     suspend fun toggle(onBeforeRecompose: suspend () -> Unit = {}) {
         switchTo(resolveToggleTarget(), onBeforeRecompose = onBeforeRecompose)
     }
+}
+
+internal fun selectVideoSite(settings: AppSettings, domain: String, mirror: VideoSiteMirror?): AppSettings {
+    val previous = SiteIdentity.videoSiteFor(settings.domainName).id
+    val target = SiteIdentity.videoSiteFor(domain).id
+    val activeMirror = VideoSiteMirror(
+        settings.useCustomMirrorSite, settings.customMirrorSite, settings.appendCustomMirrorPath,
+    )
+    val inactive = settings.inactiveVideoSiteMirrors
+    val nextMirror = mirror ?: if (previous == target) activeMirror else inactive[target.value] ?: VideoSiteMirror()
+    val nextInactive = if (previous == target) inactive else {
+        inactive - target.value + (previous.value to activeMirror)
+    }
+    return settings.copy(
+        domainName = domain,
+        selectedBaseUrl = if (SiteIdentity.isAnimeSite(settings.domainName)) settings.domainName else settings.selectedBaseUrl,
+        useCustomMirrorSite = nextMirror.useCustomMirrorSite,
+        customMirrorSite = nextMirror.customMirrorSite,
+        appendCustomMirrorPath = nextMirror.appendCustomMirrorPath,
+        inactiveVideoSiteMirrors = nextInactive,
+    )
 }

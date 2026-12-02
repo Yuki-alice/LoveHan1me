@@ -1,5 +1,7 @@
 package lovehan1me.data
 
+import lovehan1me.core.domain.source.SiteId
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.data.database.dao.Han1meDatabases
 import lovehan1me.data.database.entity.SearchHistoryEntity
 import lovehan1me.data.database.entity.WatchHistoryEntity
@@ -31,38 +33,30 @@ object DatabaseRepo {
     }
 
     object WatchHistory {
-        private val watchHistoryDao = Han1meDatabases.history.watchHistory
+        private val dao = Han1meDatabases.history.watchHistory
 
-        fun loadAll() =
-            watchHistoryDao.loadAll()
+        fun loadAll(siteId: SiteId) = dao.loadAll(siteId.value)
 
-        suspend fun delete(history: WatchHistoryEntity) =
-            watchHistoryDao.delete(history)
+        suspend fun delete(history: WatchHistoryEntity) = dao.delete(history)
 
-        suspend fun deleteAll() =
-            watchHistoryDao.deleteAll()
+        suspend fun deleteAll(siteId: SiteId) = dao.deleteForSite(siteId.value)
 
-        suspend fun update(history: WatchHistoryEntity) =
-            watchHistoryDao.update(history)
+        suspend fun updateProgress(key: VideoKey, progress: Long) =
+            dao.updateProgress(key.videoId, progress, key.siteId.value)
 
-        suspend fun updateProgress(videoCode: String,progress: Long) =
-            watchHistoryDao.updateProgress(videoCode, progress)
+        suspend fun insert(history: WatchHistoryEntity) = dao.insertOrUpdate(history)
 
-        suspend fun insert(history: WatchHistoryEntity) =
-            watchHistoryDao.insertOrUpdate(history)
+        suspend fun findBy(key: VideoKey) = dao.findBy(key.videoId, key.siteId.value)
 
-        suspend fun findBy(videoCode: String) =
-            watchHistoryDao.findBy(videoCode)
-
-        suspend fun getWatched(resultList: List<String>) =
-            watchHistoryDao.getWatchedCodes(resultList)
+        suspend fun getWatched(siteId: SiteId, resultList: List<String>) =
+            dao.getWatchedCodes(resultList, siteId.value)
     }
 
     object HanimeDownload {
         private val hanimeDownloadDao = Han1meDatabases.download.hanimeDownloadDao
         private val downloadGroupDao = Han1meDatabases.download.downloadGroupDao
-        fun loadAllDownloadingHanime() =
-            hanimeDownloadDao.loadAllDownloadingHanime()
+        fun loadAllDownloadingHanime(siteId: SiteId) =
+            hanimeDownloadDao.loadAllDownloadingHanime(siteId.value)
 
         /**
          * 查询所有视频，并且每个视频要有当前他在的分类
@@ -70,18 +64,19 @@ object DatabaseRepo {
         fun loadAllDownloadedHanime(
             sortedBy: HanimeDownloadEntity.SortedBy,
             ascending: Boolean,
+            siteId: SiteId,
         ) = when (sortedBy) {
             HanimeDownloadEntity.SortedBy.TITLE ->
-                hanimeDownloadDao.loadAllDownloadedHanimeByTitle(ascending)
+                hanimeDownloadDao.loadAllDownloadedHanimeByTitle(ascending, siteId.value)
 
             HanimeDownloadEntity.SortedBy.ID ->
-                hanimeDownloadDao.loadAllDownloadedHanimeById(ascending)
+                hanimeDownloadDao.loadAllDownloadedHanimeById(ascending, siteId.value)
         }
-        suspend fun delete(videoCode: String, quality: String) =
-            hanimeDownloadDao.delete(videoCode, quality)
+        suspend fun delete(key: VideoKey, quality: String) =
+            hanimeDownloadDao.delete(key, quality)
 
-        suspend fun delete(videoCode: String) =
-            hanimeDownloadDao.delete(videoCode)
+        suspend fun delete(key: VideoKey) =
+            hanimeDownloadDao.delete(key)
 
         suspend fun pauseAll() =
             hanimeDownloadDao.pauseAll()
@@ -95,14 +90,14 @@ object DatabaseRepo {
         suspend fun update(entity: HanimeDownloadEntity) =
             hanimeDownloadDao.update(entity)
 
-        suspend fun updateDownloadedLength(videoCode: String, quality: String, downloaded: Long) =
-            hanimeDownloadDao.updateDownloadedLength(videoCode, quality, downloaded)
+        suspend fun updateDownloadedLength(key: VideoKey, quality: String, downloaded: Long) =
+            hanimeDownloadDao.updateDownloadedLength(key, quality, downloaded)
 
-        suspend fun find(videoCode: String, quality: String) =
-            hanimeDownloadDao.find(videoCode, quality)
+        suspend fun find(key: VideoKey, quality: String) =
+            hanimeDownloadDao.find(key, quality)
 
-        suspend fun find(videoCode: String) =
-            hanimeDownloadDao.find(videoCode)
+        suspend fun find(key: VideoKey) =
+            hanimeDownloadDao.find(key)
 
         suspend fun insertDefaultGroup() =
             downloadGroupDao.insertDefaultGroup()
@@ -113,8 +108,8 @@ object DatabaseRepo {
         suspend fun getGroupById(id: Int)=
             downloadGroupDao.getGroupById(id)
 
-        suspend fun updateVideoGroup(videoCode: String, newGroupId: Int)=
-            hanimeDownloadDao.updateVideoGroup(videoCode, newGroupId)
+        suspend fun updateVideoGroup(key: VideoKey, newGroupId: Int)=
+            hanimeDownloadDao.updateVideoGroup(key.videoId, newGroupId, key.siteId.value)
 
         suspend fun createNewGroup(name: String): Long{
             val maxIndex = downloadGroupDao.getMaxOrderIndex() ?: 0

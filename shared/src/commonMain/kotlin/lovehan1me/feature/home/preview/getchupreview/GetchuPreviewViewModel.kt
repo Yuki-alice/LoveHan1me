@@ -1,100 +1,94 @@
 package lovehan1me.feature.home.preview.getchupreview
 
-import lovehan1me.core.util.LogUtil
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import lovehan1me.site.getchu.GetchuNetworkRepo.getGetchuPreview
-import lovehan1me.site.getchu.GetchuNetworkRepo.getGetchuPreviewDetail
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
 import lovehan1me.core.domain.model.GetchuPreview
 import lovehan1me.core.domain.model.GetchuPreviewDetail
+import lovehan1me.core.domain.source.ReleasePreviewSource
 import lovehan1me.core.domain.state.PageState
 import lovehan1me.core.domain.state.WebsiteState
 import lovehan1me.ui.foundation.launchSafely
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
-class GetchuPreviewViewModel : ViewModel() {
+internal sealed interface GetchuPreviewAction {
+    data class LoadMonth(val date: String) : GetchuPreviewAction
+    data class LoadDetail(val id: String) : GetchuPreviewAction
+}
 
-    private val previewCache = linkedMapOf<String, PageState<GetchuPreview>>()
-    private val detailCache = linkedMapOf<String, PageState<GetchuPreviewDetail>>()
+internal data class GetchuPreviewUiState(
+    val preview: PageState<GetchuPreview> = PageState.Loading,
+    val details: Map<String, PageState<GetchuPreviewDetail>> = emptyMap(),
+)
 
-    private val _previewFlow = MutableStateFlow<PageState<GetchuPreview>>(PageState.Loading)
-    val previewFlow = _previewFlow.asStateFlow()
+class GetchuPreviewViewModel internal constructor(
+    private val source: ReleasePreviewSource,
+) : ViewModel() {
+    private val state = MutableStateFlow(GetchuPreviewUiState())
+    internal val uiState = state.asStateFlow()
 
-    private val _detailStates =
-        MutableStateFlow<Map<String, PageState<GetchuPreviewDetail>>>(emptyMap())
+    private val previewCache = mutableMapOf<String, PageState<GetchuPreview>>()
+    private val loadingDetails = mutableSetOf<String>()
+    private var requestedMonth: String? = null
+    private var previewJob: Job? = null
 
-    fun detailState(id: String) = _detailStates
-        .map { states -> states[id] ?: PageState.Loading }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), detailCache[id] ?: PageState.Loading)
+    internal fun onAction(action: GetchuPreviewAction) {
+        when (action) {
+            is GetchuPreviewAction.LoadMonth -> loadMonth(action.date)
+            is GetchuPreviewAction.LoadDetail -> loadDetail(action.id)
+        }
+    }
 
-    fun getPreview(date: String) {
-        launchSafely("GetchuPreviewViewModel.getPreview") {
-            LogUtil.d("GetchuPreviewVM", "getPreview date=$date cacheHit=${previewCache.containsKey(date)}")
-            previewCache[date]?.let {
-                _previewFlow.value = it
-                LogUtil.d("GetchuPreviewVM", "emit cached list date=$date state=${it.logSummary()}")
-                return@launchSafely
-            }
-            _previewFlow.value = PageState.Loading
-            getGetchuPreview(date).collect { state ->
-                val pageState = state.toPageState()
-                LogUtil.d("GetchuPreviewVM", "emit list date=$date state=${pageState.logSummary()}")
-                _previewFlow.value = pageState
-                if (pageState is PageState.Success || pageState is PageState.NoMoreData) {
-                    previewCache[date] = pageState
+    private fun loadMonth(date: String) {
+        if (requestedMonth == date && previewJob?.isActive == true) return
+        previewJob?.cancel()
+        requestedMonth = date
+        val cached = previewCache[date]
+        state.update { it.copy(preview = cached ?: PageState.Loading) }
+        if (cached != null) return
+
+        previewJob = launchSafely("GetchuPreviewViewModel.loadMonth") {
+            flow { emitAll(source.loadPreview(date)) }
+                .catch { emit(WebsiteState.Error(it)) }
+                .collect { result ->
+                    currentCoroutineContext().ensureActive()
+                    val page = result.toPageState()
+                    if (page is PageState.Success) previewCache[date] = page
+                    state.update { it.copy(preview = page) }
                 }
+        }
+    }
+
+    private fun loadDetail(id: String) {
+        if (state.value.details[id] is PageState.Success || !loadingDetails.add(id)) return
+        setDetailState(id, PageState.Loading)
+        launchSafely("GetchuPreviewViewModel.loadDetail") {
+            try {
+                flow { emitAll(source.loadPreviewDetail(id)) }
+                    .catch { emit(WebsiteState.Error(it)) }
+                    .collect { result ->
+                        currentCoroutineContext().ensureActive()
+                        setDetailState(id, result.toPageState())
+                    }
+            } finally {
+                loadingDetails.remove(id)
             }
         }
     }
 
-    fun getDetail(id: String) {
-        launchSafely("GetchuPreviewViewModel.getDetail") {
-            LogUtil.d("GetchuPreviewVM", "getDetail id=$id cacheHit=${detailCache.containsKey(id)}")
-            detailCache[id]?.let { cachedState ->
-                setDetailState(id, cachedState)
-                LogUtil.d("GetchuPreviewVM", "emit cached detail id=$id state=${cachedState.logSummary()}")
-                return@launchSafely
-            }
-            setDetailState(id, PageState.Loading)
-            getGetchuPreviewDetail(id).collect { state ->
-                val pageState = state.toPageState()
-                LogUtil.d("GetchuPreviewVM", "emit detail id=$id state=${pageState.logSummary()}")
-                setDetailState(id, pageState)
-                if (pageState is PageState.Success || pageState is PageState.NoMoreData) {
-                    detailCache[id] = pageState
-                }
-            }
-        }
+    private fun setDetailState(id: String, page: PageState<GetchuPreviewDetail>) {
+        state.update { it.copy(details = it.details + (id to page)) }
     }
 
-    private fun setDetailState(id: String, state: PageState<GetchuPreviewDetail>) {
-        _detailStates.value += (id to state)
-    }
-
-    private fun <T> WebsiteState<T>.toPageState(): PageState<T> {
-        return when (this) {
-            is WebsiteState.Loading -> PageState.Loading
-            is WebsiteState.Error -> PageState.Error(throwable)
-            is WebsiteState.Success -> PageState.Success(info)
-        }
-    }
-
-    private fun PageState<*>.logSummary(): String {
-        return when (this) {
-            is PageState.Loading -> "Loading"
-            is PageState.Empty -> "Empty"
-            is PageState.Error -> "Error(${throwable::class.simpleName}: ${throwable.message})"
-            is PageState.NoMoreData<*> -> "NoMoreData"
-            is PageState.Success<*> -> when (val value = info) {
-                is GetchuPreview -> "Success(GetchuPreview groups=${value.groups.size} totalItems=${value.groups.sumOf { it.items.size }})"
-                is GetchuPreviewDetail -> "Success(GetchuPreviewDetail title=${value.title.take(60)} samples=${value.sampleImages.size})"
-                else -> "Success(${value?.let { it::class.simpleName }})"
-            }
-        }
+    private fun <T> WebsiteState<T>.toPageState(): PageState<T> = when (this) {
+        WebsiteState.Loading -> PageState.Loading
+        is WebsiteState.Error -> PageState.Error(throwable)
+        is WebsiteState.Success -> PageState.Success(info)
     }
 }

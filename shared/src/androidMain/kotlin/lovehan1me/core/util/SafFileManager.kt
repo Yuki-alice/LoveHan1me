@@ -1,5 +1,7 @@
 package lovehan1me.core.util
 
+import lovehan1me.core.platform.videoKeyForDownloadFolder
+import lovehan1me.site.legacyVideoSite
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -408,7 +410,8 @@ object SafFileManager {
                                     ?.lowercase() in VIDEO_EXTENSIONS
                             }
                         val pattern = """_(\d+P)\.mp4$""".toRegex()
-                        val quality = pattern.find(videoFile?.name.toString())?.groupValues?.get(1)
+                        val quality = videoFile?.name?.let(DownloadedVideoName::parse)?.second
+                            ?: pattern.find(videoFile?.name.toString())?.groupValues?.get(1)
                             ?: "unknow"
                         val videoUrl = videoUrls?.get(quality)
                             ?.jsonObject
@@ -425,7 +428,17 @@ object SafFileManager {
 
                         val videoUri = videoFile?.uri?.toString() ?: ""
                         val coverUri = coverFile?.uri?.toString()
-                        val existing = dao.find(videoCode)
+                        val folderKey = videoKeyForDownloadFolder(videoCode)
+                        val key = if (folderKey.videoId == videoCode) {
+                            folderKey.copy(siteId = legacyVideoSite(coverUrl, videoUrl.orEmpty()))
+                        } else {
+                            folderKey
+                        }
+                        val existing = dao.find(key, quality) ?: if (folderKey.videoId == videoCode) {
+                            dao.findLegacyDownload(videoCode, quality)
+                        } else {
+                            null
+                        }
                         if (existing != null) {
                             val updated = existing.copy(
                                 videoUri = videoUri,
@@ -440,7 +453,9 @@ object SafFileManager {
                                 coverUri = coverUri,
                                 title = title,
                                 addDate = addDate,
-                                videoCode = videoCode,
+                                videoCode = key.videoId,
+                                siteId = key.siteId.value,
+                                storageFolder = videoCode.takeUnless { it == key.videoId }.orEmpty(),
                                 videoUri = videoUri,
                                 quality = quality,
                                 videoUrl = videoUrl.toString(),
@@ -514,27 +529,13 @@ object SafFileManager {
             false
         }
     }
-    /**
-     * 删除某视频目录
-     * @param context context
-     * @param videoCode videoCode
-     * @return
-     */
-    fun deleteDownloadVideoFolder(context: Context, videoCode: String) {
-        if (SettingsRepository.isUsePrivateStorage) {
-            // 私有存储模式，使用 File.deleteRecursively
-            val folder = File(getAppDownloadFolder(context), "$HANIME_DOWNLOAD_FOLDER/$videoCode")
-            if (folder.exists()) folder.deleteRecursively()
-        } else {
-            // SAF 模式
-            val treeUri = SettingsRepository.safDownloadPath?.toUri() ?: return
-            val docTree = DocumentFile.fromTreeUri(context, treeUri) ?: return
-
-            val rootDir = docTree.findFile(HANIME_DOWNLOAD_FOLDER) ?: return
-            val videoDir = rootDir.findFile(videoCode)
-            if (videoDir != null && videoDir.isDirectory) {
-                videoDir.delete()
-            }
-        }
+    fun deleteDownloadVideoFile(context: Context, folderName: String, fileName: String) {
+        val treeUri = SettingsRepository.safDownloadPath?.toUri() ?: return
+        DocumentFile.fromTreeUri(context, treeUri)
+            ?.findFile(HANIME_DOWNLOAD_FOLDER)
+            ?.findFile(folderName)
+            ?.findFile(fileName)
+            ?.takeIf { it.isFile }
+            ?.delete()
     }
 }

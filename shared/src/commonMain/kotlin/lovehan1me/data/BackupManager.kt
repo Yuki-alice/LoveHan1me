@@ -9,7 +9,7 @@ import lovehan1me.core.platform.openBackupSource
 import lovehan1me.core.platform.downloadWorkController
 import okio.buffer
 import lovehan1me.core.platform.openBackupSink
-import lovehan1me.core.platform.rebuildSystemProxy
+import lovehan1me.site.SiteSwitcher
 import lovehan1me.core.domain.model.ListsExport
 import lovehan1me.data.database.entity.CheckInRecordEntity
 import lovehan1me.data.database.entity.DanmakuMappingEntity
@@ -112,7 +112,11 @@ object BackupManager {
         } finally {
             source.close()
         }
-        applyBackup(backup)
+        if (backup.settings == null) {
+            applyBackup(backup)
+        } else {
+            SiteSwitcher.applyExternalSettings { applyBackup(backup) }
+        }
     }
 
     /** 上游包兼容的解码入口（测试与未来"选择上游包导入"共用；写盘走 DB 不走这里）。 */
@@ -169,7 +173,6 @@ object BackupManager {
         backup.settings?.let { settings ->
             DataStoreManager.restoreBackup(decodeSettingsValues(settings))
             applyAppLanguage(SettingsRepository.current.appLanguage)
-            rebuildSystemProxy()
             downloadWorkController().updateDownloadLimit(SettingsRepository.current.downloadCountLimit)
         }
 

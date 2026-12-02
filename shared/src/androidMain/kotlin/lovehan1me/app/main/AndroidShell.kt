@@ -1,8 +1,10 @@
 package lovehan1me.app.main
 
+import lovehan1me.data.datastore.DataStoreManager
 import android.content.ClipData
 import android.content.Intent
 import lovehan1me.core.util.getDownloadedHanimeVideoUri
+import lovehan1me.feature.home.homepage.HomeAction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +57,7 @@ import lovehan1me.understood
 import lovehan1me.site.hanime1.videoUrlRegex
 import lovehan1me.play_pause
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -122,8 +125,8 @@ private fun platformScreens(activity: MainActivityHost): PlatformScreens = Platf
         val externalPlayerNotSupported = stringResource(Res.string.action_not_support)
         DownloadRouteScreen(
             onBack = onBack,
-            onNavigateToVideo = { code -> backStack.add(VideoRoute(code)) },
-            onNavigateToLocalVideo = { code, uri -> backStack.add(VideoRoute(code, uri)) },
+            onNavigateToVideo = { key -> backStack.add(VideoRoute(key.videoId, siteId = key.siteId)) },
+            onNavigateToLocalVideo = { key, uri -> backStack.add(VideoRoute(key.videoId, uri, key.siteId)) },
             onExternalPlayback = { videoUriPath, onNotExist ->
                 val externalUri = context.getDownloadedHanimeVideoUri(videoUriPath) { onNotExist() }
                 if (externalUri != null) {
@@ -169,7 +172,7 @@ private fun platformScreens(activity: MainActivityHost): PlatformScreens = Platf
             },
             pendingAvatarCropResult = pendingAvatarCropResult,
             onAvatarCropResultConsumed = onAvatarCropResultConsumed,
-            onRefreshHome = { homeViewModel.getHomePage() },
+            onRefreshHome = { homeViewModel.onAction(HomeAction.Reload) },
             onNavigateToLogin = { activity.openLogin() },
             isLogoutConfirmedByCaller = true,
             onLogout = { activity.showLogoutConfirmDialog(closeCurrentPageOnConfirm = true) },
@@ -235,6 +238,7 @@ private fun BoxScope.AndroidOverlays(
         }
     }
     LaunchedEffect(Unit) {
+        DataStoreManager.initialSettingsLoaded.first { it }
         pendingNavigationRequests.collect { intent ->
             activity.mainBackStack.handleMainIntent(intent)
         }

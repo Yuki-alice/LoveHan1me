@@ -2,12 +2,13 @@ package lovehan1me.core.platform
 
 import lovehan1me.core.constant.DEF_VIDEO_TYPE
 import lovehan1me.core.domain.model.HanimeVideo
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.data.database.entity.download.HanimeDownloadEntity
 import lovehan1me.site.hanime1.HanimeLink
 import kotlinx.coroutines.flow.Flow
 
 interface VideoCacheStore {
-    fun load(videoCode: String): Flow<HanimeVideo?>
+    fun load(key: VideoKey): Flow<HanimeVideo?>
 }
 
 // DB 行 → 可播信息（Gate4-4，桌面/iOS 与 Android 同形）。

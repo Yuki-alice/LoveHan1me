@@ -1,5 +1,6 @@
 package lovehan1me.core.platform
 
+import lovehan1me.core.domain.source.VideoKey
 import androidx.work.WorkManager
 import lovehan1me.data.database.dao.Han1meDatabases
 import lovehan1me.core.domain.model.HanimeVideo
@@ -41,25 +42,25 @@ object AndroidDownloadWorkController : DownloadWorkController {
         HanimeDownloadManager.deleteTask(entity)
     }
 
-    override fun deleteVideoFolder(videoCode: String) {
-        SafFileManager.deleteDownloadVideoFolder(application, videoCode)
-    }
-
     override suspend fun addTask(
         video: lovehan1me.core.domain.model.HanimeVideo,
-        videoCode: String,
+        key: VideoKey,
         quality: String?,
         groupId: Int,
         redownload: Boolean,
     ) {
         val q = quality ?: video.videoUrls.keys.firstOrNull() ?: return
+        val previous = Han1meDatabases.download.hanimeDownloadDao.find(key, q)
+        if (previous != null && !redownload) return
+        val storageFolder = previous?.storageFolder ?: key.storageFolderName()
         HanimeDownloadManager.addTask(
             HanimeDownloadWorker.Args(
                 quality = q,
                 downloadUrl = video.videoUrls[q]?.link,
                 videoType = video.videoUrls[q]?.suffix,
                 hanimeName = video.title,
-                videoCode = videoCode,
+                key = key,
+                storageFolder = storageFolder,
                 coverUrl = video.coverUrl,
                 groupId = groupId,
             ),
@@ -69,10 +70,10 @@ object AndroidDownloadWorkController : DownloadWorkController {
         // 写失败不阻塞入队（读侧有 DB 兜底）。
         runCatching {
             lovehan1me.HanimeCacheManager.saveHanimeVideoInfo(
-                application, videoCode, video,
+                application, key.downloadFolderFor(storageFolder), video,
             )
         }.onFailure {
-            lovehan1me.core.util.LogUtil.w("AndroidDownload", "save info.json failed: $videoCode", it)
+            lovehan1me.core.util.LogUtil.w("AndroidDownload", "save info.json failed: ${key.videoId}", it)
         }
     }
 

@@ -3,7 +3,7 @@
 package lovehan1me.feature.settings
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,7 +34,6 @@ import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -245,71 +245,43 @@ private fun DarkModeItem(
     boardId: String,
     contrastLevel: String,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val board = remember(boardId) { ThemeBoard.fromId(boardId) }
-    val contrastSpec = remember(contrastLevel) {
-        lovehan1me.core.domain.model.ContrastLevel.fromValue(contrastLevel).spec
-    }
-    // 手机框预览：自动 = 对角混搭（左上浅 + 右下深），深/浅 = 整机同调。
-    // 颜色全部取当前槽位的落地色板。
-    // 注意：boardColorScheme 本身是 @Composable，不能塞进 remember{}，
-    // 直接在组合里算（ThemeBoardPicker 同例，开销可接受）。
-    val lightScheme = boardColorScheme(board = board, isDark = false, contrastLevel = contrastSpec)
-    val darkScheme = boardColorScheme(board = board, isDark = true, contrastLevel = contrastSpec)
-    Column(
-        modifier = Modifier
-            .width(96.dp)
-            // 先裁形再挂 clickable：水波纹才被限制在圆角内。
-            .clip(HanimeDefaults.buttonShape)
-            .selectable(
-                selected = selected,
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.Start,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 96.dp, height = 140.dp)
-                .clip(MaterialTheme.shapes.medium),
-        ) {
-            when (option.value) {
-                "follow_system" -> {
-                    PhoneMockupBody(scheme = darkScheme, modifier = Modifier.fillMaxSize())
-                    PhoneMockupBody(
-                        scheme = lightScheme,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(TopLeftDiagonalShape),
-                    )
-                }
+    val board = ThemeBoard.fromId(boardId)
+    val contrast = lovehan1me.core.domain.model.ContrastLevel.fromValue(contrastLevel).spec
+    val darkScheme = boardColorScheme(board, isDark = true, contrastLevel = contrast)
+    val lightScheme = boardColorScheme(board, isDark = false, contrastLevel = contrast)
+    val indicatorColor = with(MaterialTheme.colorScheme) { if (selected) primary else outline }
 
-                else -> PhoneMockupBody(
-                    scheme = if (option.dark) darkScheme else lightScheme,
-                    modifier = Modifier.fillMaxSize(),
-                )
+    Column(
+        Modifier.width(96.dp)
+            .clip(HanimeDefaults.buttonShape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val portrait = Modifier.fillMaxWidth().height(140.dp).clip(MaterialTheme.shapes.medium)
+        if (option.value == "follow_system") {
+            Box(portrait) {
+                PhoneMockupBody(darkScheme, Modifier.matchParentSize())
+                PhoneMockupBody(lightScheme, Modifier.matchParentSize().clip(TopLeftDiagonalShape))
             }
+        } else {
+            PhoneMockupBody(if (option.dark) darkScheme else lightScheme, portrait)
         }
-        // 选中态由 RadioButton 表达（不再给卡片描边）：圆点在左、文字在右，
-        // 与 M3 单选组的读法一致；整块面板（含圆点与文字）都可点。
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(48.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                RadioButton(
-                    selected = selected,
-                    interactionSource = interactionSource,
-                    onClick = null,
-                )
+
+        Row(
+            modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 10.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(18.dp)) {
+                drawCircle(indicatorColor, radius = 8.dp.toPx(), style = Stroke(width = 2.dp.toPx()))
+                if (selected) drawCircle(indicatorColor, radius = 4.dp.toPx())
             }
             Text(
                 text = option.title,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

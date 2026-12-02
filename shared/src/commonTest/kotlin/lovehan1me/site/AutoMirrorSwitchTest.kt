@@ -122,6 +122,26 @@ class AutoMirrorSwitchTest {
     }
 
     @Test
+    fun manualSwitchDuringProbeInvalidatesOldCandidates() = runBlocking {
+        install(animeA, guard = AutoMirrorGuard.Always)
+        val rec = Recorder()
+        val result = AutoMirrorSwitch.run(
+            probeOne = { host ->
+                if (host == hostOfUrl(animeA)) {
+                    SettingsRepository.update { it.copy(domainName = av) }
+                    null
+                } else {
+                    40L
+                }
+            },
+            switchTo = rec.switchTo,
+        )
+        assertEquals(AutoMirrorSwitch.Result.NoCandidate, result)
+        assertEquals(av, SettingsRepository.domainName)
+        assertTrue(rec.targets.isEmpty())
+    }
+
+    @Test
     fun `开了自定义镜像就不自动切`() = runBlocking {
         install(animeA, useCustomMirrorSite = true)
         val rec = Recorder()

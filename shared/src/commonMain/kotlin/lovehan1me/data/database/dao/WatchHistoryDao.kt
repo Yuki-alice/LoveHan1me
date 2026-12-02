@@ -12,8 +12,8 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 abstract class WatchHistoryDao {
 
-    @Query("SELECT * FROM WatchHistoryEntity ORDER BY watchDate DESC")
-    abstract fun loadAll(): Flow<MutableList<WatchHistoryEntity>>
+    @Query("SELECT * FROM WatchHistoryEntity WHERE siteId = :siteId ORDER BY watchDate DESC")
+    abstract fun loadAll(siteId: String): Flow<MutableList<WatchHistoryEntity>>
 
     @Query("SELECT * FROM WatchHistoryEntity ORDER BY watchDate DESC")
     abstract suspend fun getAll(): List<WatchHistoryEntity>
@@ -24,6 +24,9 @@ abstract class WatchHistoryDao {
     @Query("DELETE FROM WatchHistoryEntity")
     abstract suspend fun deleteAll()
 
+    @Query("DELETE FROM WatchHistoryEntity WHERE siteId = :siteId")
+    abstract suspend fun deleteForSite(siteId: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun insert(history: WatchHistoryEntity)
 
@@ -33,24 +36,18 @@ abstract class WatchHistoryDao {
     @Update(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun update(history: WatchHistoryEntity)
 
-    @Query("SELECT * FROM WatchHistoryEntity WHERE (`videoCode` = :videoCode) LIMIT 1")
-    abstract suspend fun findBy(videoCode: String): WatchHistoryEntity?
+    @Query("SELECT * FROM WatchHistoryEntity WHERE siteId = :siteId AND videoCode = :videoCode ORDER BY watchDate DESC, id DESC LIMIT 1")
+    abstract suspend fun findBy(videoCode: String, siteId: String): WatchHistoryEntity?
 
-    @Query("SELECT * FROM WatchHistoryEntity WHERE videoCode IN (:videoCodes)")
-    abstract suspend fun findByVideoCodes(videoCodes: List<String>): List<WatchHistoryEntity>
+    @Query("SELECT videoCode FROM WatchHistoryEntity WHERE siteId = :siteId AND videoCode IN (:codes)")
+    abstract suspend fun getWatchedCodes(codes: List<String>, siteId: String): List<String>
 
-    @Query("SELECT videoCode FROM WatchHistoryEntity WHERE videoCode IN (:codes)")
-    abstract suspend fun getWatchedCodes(codes: List<String>): List<String>
-
-    @Query("SELECT * FROM WatchHistoryEntity ORDER BY watchDate DESC LIMIT :limit")
-    abstract suspend fun getRecentWatches(limit: Int): List<WatchHistoryEntity>
-
-    @Query("UPDATE WatchHistoryEntity SET progress = :progress WHERE videoCode = :videoCode")
-    abstract suspend fun updateProgress(videoCode: String, progress: Long)
+    @Query("UPDATE WatchHistoryEntity SET progress = :progress WHERE siteId = :siteId AND videoCode = :videoCode")
+    abstract suspend fun updateProgress(videoCode: String, progress: Long, siteId: String)
 
     @Transaction
     open suspend fun insertOrUpdate(history: WatchHistoryEntity) {
-        val dbEntity = findBy(history.videoCode)
+        val dbEntity = findBy(history.videoCode, history.siteId)
         if (dbEntity != null) {
             val merged = history.copy(
                 id = dbEntity.id,

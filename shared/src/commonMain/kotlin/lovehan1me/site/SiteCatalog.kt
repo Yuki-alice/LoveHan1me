@@ -1,40 +1,35 @@
 package lovehan1me.site
 
-/**
- * 站点目录（单站实现的注册表；Gate2-站点纵深扩展时以此为落点）。
- *
- * 现阶段仅作契约落点，不接管现有 [lovehan1me.core.constant.HanimeConstants] / [lovehan1me.core.constant.HANIME_BASE_URL]；
- * Parser 重写时，解析器改为通过 [SiteCatalog] 拿配置，网络层不再直接依赖 SettingsRepository 的 baseUrl 字符串。
- */
+import lovehan1me.core.domain.source.SiteId
+
 object SiteCatalog {
-    val Hanime1 = SiteConfig(
+    const val HANIME_ACCOUNT_SCOPE = "hanime1"
+
+    val Hanime1 = VideoSiteConfig(
         id = SiteId.Hanime1,
-        displayName = "Hanime1",
+        accountScope = HANIME_ACCOUNT_SCOPE,
         baseUrls = listOf(
             "https://hanime1.me/",
             "https://hanime1.com/",
             "https://hanimeone.me/",
-            "https://javchu.com/",
         ),
-        hostnames = listOf(
-            "hanime1.me",
-            "hanime1.com",
-            "hanimeone.me",
-            "javchu.com",
-        ),
-        requiresCloudflare = true,
+        releasePreviewSourceId = SiteId.Getchu,
     )
 
-    val Getchu = SiteConfig(
-        id = SiteId.Getchu,
-        displayName = "Getchu",
-        baseUrls = listOf("https://www.getchu.com/"),
-        hostnames = listOf("www.getchu.com"),
-        requiresCloudflare = false,
+    val Javchu = VideoSiteConfig(
+        id = SiteId.Javchu,
+        accountScope = HANIME_ACCOUNT_SCOPE,
+        baseUrls = listOf("https://javchu.com/"),
     )
 
-    val all: List<SiteConfig> get() = listOf(Hanime1, Getchu)
+    val videoSites: List<VideoSiteConfig> = listOf(Hanime1, Javchu)
 
-    fun byId(id: SiteId): SiteConfig? = all.firstOrNull { it.id == id }
-    fun byId(value: String): SiteConfig? = byId(SiteId(value))
+    fun byId(id: SiteId): VideoSiteConfig? = videoSites.firstOrNull { it.id == id }
+
+    fun forDomain(domain: String): VideoSiteConfig? {
+        val host = SiteIdentity.toHostName(domain).lowercase().removePrefix("www.")
+        return videoSites.firstOrNull { site ->
+            site.hostnames.any { it.lowercase().removePrefix("www.") == host }
+        }
+    }
 }

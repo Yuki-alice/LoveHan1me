@@ -11,4 +11,5 @@ actual fun createLocalListDatabase(filePath: String): LocalListDatabase =
         LocalListDatabaseConstructor.initialize()
     }
         .setDriver(BundledSQLiteDriver())
+        .addMigrations(LOCAL_LIST_SOURCE_MIGRATION)
         .build()

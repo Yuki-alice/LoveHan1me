@@ -60,7 +60,7 @@ object IosCookieBridge {
 
     /** M7-2：从 DataStore loginCookie 构造请求 Cookie（对齐 HCookieJar 叠加逻辑）。 */
     internal fun loginCookiesFor(host: String): List<Cookie> {
-        val loginCookie = SettingsRepository.current.loginCookie
+        val loginCookie = SettingsRepository.loginCookieFor(host)
         if (loginCookie.isBlank()) return emptyList()
         return parseCookieString(loginCookie).map { (name, value) ->
             Cookie(name = name, value = value, domain = host, path = "/")

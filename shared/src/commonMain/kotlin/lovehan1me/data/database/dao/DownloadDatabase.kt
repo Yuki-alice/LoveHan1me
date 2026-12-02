@@ -7,6 +7,7 @@ import androidx.room.RoomDatabaseConstructor
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import lovehan1me.site.javchuUrlSql
 import lovehan1me.data.database.dao.download.DownloadCategoryDao
 import lovehan1me.data.database.dao.download.HanimeDownloadDao
 import lovehan1me.data.database.entity.download.DownloadCategoryEntity
@@ -24,7 +25,7 @@ import lovehan1me.core.domain.state.DownloadState
  */
 @Database(
     entities = [HanimeDownloadEntity::class, DownloadCategoryEntity::class, HanimeCategoryCrossRef::class, DownloadGroupEntity::class],
-    version = 5, exportSchema = false
+    version = 6, exportSchema = false
 )
 @ConstructedBy(DownloadDatabaseConstructor::class)
 abstract class DownloadDatabase : RoomDatabase() {
@@ -194,6 +195,20 @@ abstract class DownloadDatabase : RoomDatabase() {
             connection.execSQL("ALTER TABLE `HanimeDownloadEntity_new` RENAME TO `HanimeDownloadEntity`")
         }
     }
+
+    object Migration5To6 : Migration(5, 6) {
+        override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL("ALTER TABLE HanimeDownloadEntity ADD COLUMN siteId TEXT NOT NULL DEFAULT 'hanime1'")
+            connection.execSQL("ALTER TABLE HanimeDownloadEntity ADD COLUMN storageFolder TEXT NOT NULL DEFAULT ''")
+            connection.execSQL(
+                "UPDATE HanimeDownloadEntity SET siteId = 'javchu' WHERE ${javchuUrlSql("coverUrl")} OR ${javchuUrlSql("videoUrl")}",
+            )
+            connection.execSQL(
+                "CREATE INDEX index_HanimeDownloadEntity_siteId_videoCode_quality ON HanimeDownloadEntity(siteId, videoCode, quality)",
+            )
+        }
+    }
+
 }
 
 /** 建库入口（平台 API，见各端 actual）。 */
@@ -210,4 +225,5 @@ internal val DOWNLOAD_MIGRATIONS: Array<Migration> = arrayOf(
     DownloadDatabase.Migration2To3,
     DownloadDatabase.Migration3To4,
     DownloadDatabase.Migration4To5,
+    DownloadDatabase.Migration5To6,
 )

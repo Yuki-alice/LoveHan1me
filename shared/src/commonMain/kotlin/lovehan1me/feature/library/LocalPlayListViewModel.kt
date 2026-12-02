@@ -1,4 +1,6 @@
 package lovehan1me.feature.library
+import lovehan1me.core.domain.source.VideoKey
+import lovehan1me.site.SiteIdentity
 import lovehan1me.core.platform.ioDispatcher
 
 import androidx.lifecycle.ViewModel
@@ -28,6 +30,8 @@ import kotlinx.coroutines.launch
  * 免登录本地播放清单 ViewModel，实现与在线版相同的 [PlaylistController] 接口。
  */
 class LocalPlayListViewModel : ViewModel(), PlaylistController {
+    private val siteId = SiteIdentity.currentVideoSite.id
+
 
     private val _myPlaylistsFlow = MutableStateFlow<WebsiteState<Playlists>>(WebsiteState.Loading)
     override val myPlaylistsFlow: StateFlow<WebsiteState<Playlists>> = _myPlaylistsFlow.asStateFlow()
@@ -90,7 +94,7 @@ class LocalPlayListViewModel : ViewModel(), PlaylistController {
 
     init {
         launchSafely("LocalPlayListViewModel.init") {
-            LocalListRepository.observePlaylists().collect { playlists ->
+            LocalListRepository.observePlaylists(siteId).collect { playlists ->
                 _cachedMyPlayList.value = playlists
                 _myPlaylistsFlow.value = WebsiteState.Success(Playlists(playlists))
                 _noMorePlaylists.value = true
@@ -137,7 +141,7 @@ class LocalPlayListViewModel : ViewModel(), PlaylistController {
                     _playlistStateFlow.value = PageLoadingState.Loading
                 }
                 val desc = LocalListRepository.getPlaylistDesc(listCode)
-                val items = LocalListRepository.getPlaylistItemsOnce(listCode)
+                val items = LocalListRepository.getPlaylistItemsOnce(listCode, siteId)
                 _playlistDesc.value = desc
                 _playlistFlow.value = items
                 _playlistStateFlow.value = if (items.isEmpty()) {
@@ -194,7 +198,7 @@ class LocalPlayListViewModel : ViewModel(), PlaylistController {
     override fun deleteFromPlaylist(listCode: String, videoCode: String, position: Int) {
         launchSafely("LocalPlayListViewModel.deleteFromPlaylist", ioDispatcher) {
             runCatching {
-                LocalListRepository.removeItem(listCode, videoCode)
+                LocalListRepository.removeItem(listCode, VideoKey(siteId, videoCode))
             }.onSuccess {
                 _deleteFromPlaylistFlow.emit(WebsiteState.Success(position))
                 _playlistFlow.update { prev ->

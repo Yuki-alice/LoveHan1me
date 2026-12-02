@@ -85,7 +85,7 @@ class AccountSessionOfflineTest {
         assertTrue(SettingsRepository.isAlreadyLogin, "login() 后应已登录")
         assertEquals(
             "hanime1_session=dummy-session-value;XSRF-TOKEN=dummy-xsrf",
-            SettingsRepository.current.loginCookie,
+            SettingsRepository.loginCookieFor("hanime1.me"),
             "loginCookie 应为各条 name=value 以分号拼接",
         )
 
@@ -98,8 +98,8 @@ class AccountSessionOfflineTest {
         logout()
 
         assertFalse(SettingsRepository.isAlreadyLogin, "logout() 后应未登录")
-        assertEquals("", SettingsRepository.current.loginCookie, "logout() 应清 loginCookie")
-        assertEquals("", SettingsRepository.current.savedUserId, "logout() 应清 savedUserId")
+        assertEquals("", SettingsRepository.loginCookieFor("hanime1.me"), "logout() 应清 loginCookie")
+        assertEquals("", SettingsRepository.savedUserId, "logout() 应清 savedUserId")
         assertTrue(
             HCookieJar.cookieMap["hanime1.me"].isNullOrEmpty(),
             "logout() 应清内存 Cookie（HCookieJar.cookieMap）",

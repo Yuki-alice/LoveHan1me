@@ -7,6 +7,7 @@ import lovehan1me.core.platform.ioDispatcher
 import lovehan1me.core.platform.downloadWorkController
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import lovehan1me.data.DatabaseRepo
 import lovehan1me.data.network.CsrfTokenProvider
 import lovehan1me.data.network.IHCsrfToken
 import lovehan1me.ui.foundation.launchSafely
@@ -19,7 +20,7 @@ import lovehan1me.ui.foundation.launchSafely
 object AppViewModel : ViewModel(), IHCsrfToken {
 
     // P6c：P6b-F 已把 DownloadWorkController 工厂 expect 化（android=:app provider 注册）
-    private val controller = downloadWorkController()
+    private var downloadsStarted = false
 
     /**
      * csrfToken 全局唯一，只需要在首页拉起或点击视频页时更新一下就可以了。
@@ -31,16 +32,20 @@ object AppViewModel : ViewModel(), IHCsrfToken {
 
     val runningWorkInfoCountFlow = MutableStateFlow(0)
 
-    init {
-        // 取消，防止每次启动都有残留的更新任务
-        controller.prune()
+    fun initializeDownloads() {
+        if (downloadsStarted) return
+        downloadsStarted = true
+        val controller = downloadWorkController()
 
-        launchSafely("AppViewModel.init-1", ioDispatcher) {
-            // HanimeDownloadManager.init()
+        launchSafely("AppViewModel.defaultDownloadGroup", ioDispatcher) {
+            DatabaseRepo.HanimeDownload.insertDefaultGroup()
+        }
+        launchSafely("AppViewModel.initializeDownloads", ioDispatcher) {
+            controller.prune()
             controller.initialize()
         }
 
-        launchSafely("AppViewModel.init-2", ioDispatcher) {
+        launchSafely("AppViewModel.observeDownloads", ioDispatcher) {
             controller.runningCount().collect { count ->
                 // P6c：原 HanimeDownloadWorker.TAG（:app worker）不可见，日志 tag 用字面量保持一致
                 LogUtil.d("HanimeDownloadWorker", "getRunningWorkInfoCount: $count")

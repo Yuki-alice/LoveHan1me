@@ -1,5 +1,6 @@
 package lovehan1me.app.navigation.main
 
+import lovehan1me.core.domain.source.SiteId
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
@@ -129,4 +130,5 @@ data class PreviewCommentRoute(
 data class VideoRoute(
     val videoCode: String,
     val localUri: String? = null,
+    val siteId: SiteId? = null,
 ) : HanimeScreen

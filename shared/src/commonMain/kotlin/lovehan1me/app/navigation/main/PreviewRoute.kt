@@ -14,7 +14,7 @@ import lovehan1me.app.sharedViewModel
 @Composable
 fun PreviewRouteScreen(
     onBack: () -> Unit,
-    onNavigateToGetchuPreview: () -> Unit,
+    onNavigateToGetchuPreview: (() -> Unit)?,
     onNavigateToPreviewComment: (String, String) -> Unit,
     onNavigateToVideo: (String) -> Unit,
 ) {

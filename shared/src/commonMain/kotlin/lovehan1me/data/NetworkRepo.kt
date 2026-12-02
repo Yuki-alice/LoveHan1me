@@ -26,6 +26,7 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import lovehan1me.Res
@@ -44,6 +45,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import lovehan1me.core.domain.model.HomePage
+import lovehan1me.core.domain.source.SiteId
+import lovehan1me.core.domain.source.VideoSearchRequest
 import lovehan1me.core.platform.currentEpochMillis
 import lovehan1me.core.platform.ioDispatcher
 import lovehan1me.core.platform.isSslHandshakeException
@@ -51,6 +55,8 @@ import lovehan1me.core.platform.sslHandshakeException
 import lovehan1me.core.util.PlatformLock
 import lovehan1me.core.util.withLock
 import lovehan1me.site.AutoMirrorSwitch
+import lovehan1me.site.SiteIdentity
+import lovehan1me.site.VideoSiteRequest
 import kotlin.concurrent.Volatile
 import lovehan1me.site.hanime1.Parser
 import lovehan1me.site.hanime1.authorPage
@@ -72,38 +78,56 @@ object NetworkRepo {
 
     //<editor-fold desc="Hanime">
 
-    fun getHomePage() = websiteIOFlow(
-        request = { HanimeNetwork.hanimeService.getHomePage(SettingsRepository.homeUrl) },
-        action = Parser::homePageVer2,
-        onBody = { html -> writeCachedHtml(homePageCacheKey(), html) },
-    )
+    internal fun getHomePage(
+        site: SiteId,
+        parse: suspend (String, Boolean) -> WebsiteState<HomePage>,
+    ) = flow {
+        var endpoint = VideoSiteRequest(site)
+        emitAll(websiteIOFlow(
+            site = site,
+            request = {
+                endpoint = VideoSiteRequest(site)
+                HanimeNetwork.hanimeService.getHomePage(endpoint.homeUrl)
+            },
+            onBody = { html -> writeCachedHtml(cacheKeyFor("home", site, endpoint.homeUrl, endpoint.userId), html) },
+            action = { html -> parse(html, endpoint.loggedIn) },
+        ))
+    }
 
-    fun getHanimeSearchResult(
-        page: Int, query: String?, genre: String?,
-        sort: String?, broad: Boolean, date: String?,
-        duration: String?, tags: Set<String>, brands: Set<String>,
-        // 发现页默认浏览写透缓存（调用方判定 cacheable，见 SearchViewModel）：
-        // 拿到 body 先落盘，下次进 tab 先展陈旧第一页。默认 false，其余调用点零影响。
-        writeCache: Boolean = false,
-    ) = pageIOFlow(
+    internal fun getHanimeSearchResult(site: SiteId, query: VideoSearchRequest) = flow {
+        var endpoint = VideoSiteRequest(site)
+        emitAll(pageIOFlow(
+            site = site,
+            request = {
+                endpoint = VideoSiteRequest(site)
+                HanimeNetwork.hanimeService.getHanimeSearchResult(
+                    page = query.page,
+                    query = query.query,
+                    genre = query.genre,
+                    sort = query.sort,
+                    broad = if (query.broad) "on" else null,
+                    date = query.date,
+                    duration = query.duration,
+                    tags = query.tags,
+                    brands = query.brands,
+                    baseUrl = endpoint.baseUrl,
+                )
+            },
+            onBody = if (query.canUseBrowseCache) {
+                { html -> writeCachedHtml(cacheKeyFor("discover", site, endpoint.baseUrl, endpoint.userId), html) }
+            } else {
+                null
+            },
+            action = Parser::hanimeSearch,
+        ))
+    }
+
+    fun getHanimeVideo(videoCode: String, site: SiteId = SiteIdentity.currentVideoSite.id) = videoIOFlow(
+        site = site,
         request = {
-            HanimeNetwork.hanimeService.getHanimeSearchResult(
-                page, query, genre, sort,
-                if (broad) "on" else null,
-                date, duration, tags, brands
-            )
+            HanimeNetwork.hanimeService.getHanimeVideo(videoCode, baseUrl = VideoSiteRequest(site).baseUrl)
         },
-        onBody = if (writeCache) {
-            { html -> writeCachedHtml(discoverCacheKey(), html) }
-        } else {
-            null
-        },
-        action = Parser::hanimeSearch
-    )
-
-    fun getHanimeVideo(videoCode: String) = videoIOFlow(
-        request = { HanimeNetwork.hanimeService.getHanimeVideo(videoCode) },
-        action = Parser::hanimeVideoVer2
+        action = Parser::hanimeVideoVer2,
     )
 
     fun getHanimePreview(date: String) = websiteIOFlow(
@@ -555,23 +579,23 @@ object NetworkRepo {
 
     //<editor-fold desc="Base">
 
-    fun login(email: String, password: String) = flow {
+    fun login(email: String, password: String, siteId: SiteId = SiteIdentity.currentVideoSite.id) = flow {
+        val endpoint = VideoSiteRequest(siteId)
         emit(WebsiteState.Loading)
         // 首先获取token
-        val loginPage = HanimeNetwork.hanimeService.getLoginPage()
+        val loginPage = HanimeNetwork.hanimeService.getLoginPage(endpoint.baseUrl)
         // /login 匿名访问必为 200：CF 边缘按指纹/IP 拦截时这里直接 403/404
         //（含无标记的隐身墙），此时无 token 可取——开验证窗并明说，不再误报密码错。
         throwIfCloudflareBlocked(loginPage)
         val token = loginPage.bodyAsText().let(Parser::extractTokenFromLoginPage)
-        val req = HanimeNetwork.hanimeService.login(token, email, password)
+        val req = HanimeNetwork.hanimeService.login(token, email, password, baseUrl = endpoint.baseUrl)
         LogUtil.d("login_verify", "POST /login status=${req.status.value}")
         // 本栈不跟随重定向（Ktor 自带 HttpRedirect 未安装）：成功登录回 302→/home，
         // 被拒回 302→/login——两者都走会话正向判定，Location 本身不作结论。
         if (req.status.isSuccess() || req.status.value == 302) {
-            if (isSessionAuthenticated()) {
+            if (isSessionAuthenticated(endpoint)) {
                 // Cookie 會返回 XSRF-TOKEN 和 hanime1_session，我們只需要後者
                 // 错误的，还需要 remember_web 字段！但我没找到！
-                LogUtil.d("login_headers", req.headers.entries().joinToString { "${it.key}=${it.value}" })
                 emit(WebsiteState.Success(req.headers.getAll("Set-Cookie").orEmpty()))
             } else {
                 emit(WebsiteState.Error(IllegalStateException(getString(Res.string.account_or_password_wrong))))
@@ -594,12 +618,12 @@ object NetworkRepo {
      * 任一命中即已登录。校验请求自身撞 CF 时走 CF 通道（开验证窗），
      * 不吞成"密码错"。
      */
-    private suspend fun isSessionAuthenticated(): Boolean {
-        val loginPageAgain = HanimeNetwork.hanimeService.getLoginPage()
+    private suspend fun isSessionAuthenticated(endpoint: VideoSiteRequest): Boolean {
+        val loginPageAgain = HanimeNetwork.hanimeService.getLoginPage(endpoint.baseUrl)
         LogUtil.d("login_verify", "re-GET /login status=${loginPageAgain.status.value}")
         if (loginPageAgain.status.value == 404) return true
         throwIfCloudflareBlocked(loginPageAgain)
-        val home = HanimeNetwork.hanimeService.getHomePage(SettingsRepository.homeUrl)
+        val home = HanimeNetwork.hanimeService.getHomePage(endpoint.homeUrl)
         LogUtil.d("login_verify", "GET home status=${home.status.value}")
         if (!home.status.isSuccess()) return false
         val username = Parser.extractLoggedInUsername(home.bodyAsText())
@@ -631,6 +655,7 @@ object NetworkRepo {
     private suspend fun ioRequest(
         request: suspend () -> HttpResponse,
         permittedSuccessCode: IntArray? = null,
+        site: SiteId? = null,
     ): HttpResponse {
         val first = try {
             request()
@@ -643,7 +668,7 @@ object NetworkRepo {
         } catch (transport: Exception) {
             // 传输层失败说明"当前镜像可能不可达"（不是内容问题）——这正是换镜像能救的场景。
             // 只在真的切了域时才重试（切与不切由 AutoMirrorSwitch 内部判定：当前域可达则不切）。
-            return retryOnAnotherMirror(transport, request, permittedSuccessCode)
+            return retryOnAnotherMirror(transport, request, permittedSuccessCode, site)
         }
         if (first.isSuccessfulSiteResponse(permittedSuccessCode)) return first
         try {
@@ -670,6 +695,7 @@ object NetworkRepo {
         original: Exception,
         request: suspend () -> HttpResponse,
         permittedSuccessCode: IntArray?,
+        site: SiteId?,
     ): HttpResponse {
         // 冷却：并发失败不应同时触发多轮探测；未到冷却窗口就直接抛原始失败。
         if (!reserveMirrorRetry()) throw original
@@ -677,7 +703,7 @@ object NetworkRepo {
         val outcome = try {
             // notifyUi = false：本链自己会重试并拿到新域内容，不再发整页刷新信号与它抢
             //（否则 getHomePage 会 cancel 在途任务）。
-            AutoMirrorSwitch.run(notifyUi = false)
+            AutoMirrorSwitch.run(notifyUi = false, expectedSite = site)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (e: Exception) {
@@ -737,9 +763,10 @@ object NetworkRepo {
         permittedSuccessCode: IntArray?,
         onBody: (suspend (String) -> Unit)?,
         action: suspend (String) -> S,
+        site: SiteId?,
         errorOf: (Throwable) -> S,
     ): Flow<S> = flow {
-        val requestResult = ioRequest(request, permittedSuccessCode)
+        val requestResult = ioRequest(request, permittedSuccessCode, site)
         val text = requestResult.bodyAsText()
         onBody?.invoke(text)
         emit(action.invoke(text))
@@ -759,10 +786,11 @@ object NetworkRepo {
         // 位置刻意在 action 之前：老调用点的 trailing lambda 绑的仍是 action，零改动。
         // 默认 null，其余调用点零影响。
         onBody: (suspend (String) -> Unit)? = null,
+        site: SiteId? = null,
         // P4：action 改 suspend（Parser.homePageVer2 用 composeResources getString 需要）
         action: suspend (String) -> WebsiteState<T>,
     ): Flow<WebsiteState<T>> = stateIOFlow(
-        request, permittedSuccessCode, onBody, action,
+        request, permittedSuccessCode, onBody, action, site,
     ) { WebsiteState.Error(it) }
 
     /**
@@ -773,9 +801,10 @@ object NetworkRepo {
         // 发现页缓存写透（仅默认浏览用）：位置刻意在 action 之前，
         // 老调用点的 trailing lambda 绑的仍是 action，零改动。默认 null。
         onBody: (suspend (String) -> Unit)? = null,
+        site: SiteId? = null,
         action: (String) -> PageLoadingState<T>,
     ): Flow<PageLoadingState<T>> = stateIOFlow(
-        request, permittedSuccessCode = null, onBody = onBody, action = action,
+        request, permittedSuccessCode = null, onBody = onBody, action = action, site = site,
     ) { PageLoadingState.Error(it) }
 
     /**
@@ -783,13 +812,14 @@ object NetworkRepo {
      */
     private fun <T> videoIOFlow(
         request: suspend () -> HttpResponse,
+        site: SiteId,
         action: (String) -> VideoLoadingState<T>,
     ) = flow {
         PlayerTrace.mark("video-request-start")
         // 出口归因的窗口起点：与 EgressEvent.atMs 同源（都是 currentEpochMillis），
         // 取一次即可，不需要自己做时间换算。
         val netStartedAt = currentEpochMillis()
-        val requestResult = ioRequest(request)
+        val requestResult = ioRequest(request, site = site)
         PlayerTrace.mark("video-request-end")
         // "什么时候到"（mark）+ "走的哪条路"（egress）合起来才拆得开起播耗时。
         PlayerTrace.egress("video-request", netStartedAt)

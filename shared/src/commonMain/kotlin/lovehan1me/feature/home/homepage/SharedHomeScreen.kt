@@ -24,28 +24,21 @@ import androidx.compose.material3.TextButton
 import lovehan1me.ui.theme.HanimeDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.stringResource
 import lovehan1me.core.constant.HA1_GITHUB_URL
-import lovehan1me.site.SiteIdentity
 import lovehan1me.Res
 import lovehan1me.checking_for_updates
 import lovehan1me.i_understand
-import lovehan1me.data.AppUpdateState
-import lovehan1me.data.SettingsRepository
 import lovehan1me.egress_force_auto
 import lovehan1me.egress_force_direct
 import lovehan1me.egress_force_gate
 import lovehan1me.ui.component.content.ErrorContent
+import lovehan1me.core.domain.home.HomeConnectionMode
 import lovehan1me.core.domain.model.Announcement
 import lovehan1me.core.domain.model.AnnouncementSeverity
 import lovehan1me.core.domain.model.AppUpdateInfo
@@ -62,8 +55,6 @@ import lovehan1me.feature.home.homepage.component.AppUpdateCard
 import lovehan1me.ui.component.rememberRandomLoadingHint
 import lovehan1me.core.util.toNetworkErrorMessageRes
 import lovehan1me.core.util.isDebugBuild
-import lovehan1me.core.platform.rebuildSystemProxy
-import lovehan1me.data.network.egress.ForceMode
 import lovehan1me.feature.home.homepage.component.HomeTopBar
 
 /**
@@ -77,16 +68,16 @@ import lovehan1me.feature.home.homepage.component.HomeTopBar
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SharedHomeScreen(
-    viewModel: HomePageViewModel,
+internal fun SharedHomeScreen(
+    state: HomeUiState,
+    onAction: (HomeAction) -> Unit,
     onEvent: (HomeUiEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pageState by viewModel.homePageFlow.collectAsStateWithLifecycle()
-    val updateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
-    val updateAnnouncement by viewModel.updateAnnouncement.collectAsStateWithLifecycle()
-    val announcements by viewModel.announcements.collectAsStateWithLifecycle()
-    val settings by SettingsRepository.settings.collectAsStateWithLifecycle()
+    val pageState = state.page
+    val updateAnnouncement = state.updateAnnouncement
+    val announcements = state.announcements
+    val preferences = state.preferences
     val homeListState = rememberLazyListState()
     val refreshState = rememberPullToRefreshState()
     val loadingHint = rememberRandomLoadingHint()
@@ -95,14 +86,6 @@ fun SharedHomeScreen(
     // 状态栏下面；再加一次就是双倍空白（iPhone 上凭空多出约 60pt，之前圈出来的那截）。
     // 桌面端 statusBars 本来就是 0，改前后无变化；Android 同理收紧一截状态栏高度。
     val contentTopPadding = 72.dp
-    val isAVSite = SiteIdentity.isAvSite
-
-    // 门控改用 settings 驱动而非 Unit：桌面/iOS 的 DataStore 初始化时机与 composition
-    // 存在竞态（iOS 还是后台线程初始化），VM 内部有 initializationJob 去重守卫，可重复调用。
-    LaunchedEffect(settings.usageNoticeAccepted) {
-        viewModel.initializeHomePage()
-    }
-
     val isCurrentlyRefreshing = (pageState as? PageState.Success)?.isRefreshing == true
     val simulatedUpdateDescription = stringResource(Res.string.simulated_update_description)
     val simulatedUpdate = AppUpdateInfo(
@@ -112,11 +95,11 @@ fun SharedHomeScreen(
         updateDescription = simulatedUpdateDescription,
         forceUpdate = false,
     )
-    val showSimulatedUpdate = isDebugBuild() && settings.alwaysShowUpdateCard
+    val showSimulatedUpdate = isDebugBuild() && preferences.alwaysShowUpdateCard
     val availableUpdate = if (showSimulatedUpdate) {
         simulatedUpdate
     } else {
-        (updateState as? AppUpdateState.Available)?.info
+        state.availableUpdate
     }
     val forcedUpdate = availableUpdate?.takeIf { it.forceUpdate }
 
@@ -136,7 +119,7 @@ fun SharedHomeScreen(
                 announcement = blockingAnnouncement,
                 contentTopPadding = contentTopPadding,
                 onOpenDetail = { onEvent(HomeUiEvent.ShowAnnouncementDialog(it)) },
-                onAcknowledge = { viewModel.markAnnouncementsRead(listOf(it.stableKey)) },
+                onAcknowledge = { onAction(HomeAction.MarkAnnouncementsRead(listOf(it.stableKey))) },
             )
         } else if (forcedUpdate != null) {
             LazyColumn(
@@ -173,8 +156,8 @@ fun SharedHomeScreen(
         } else {
             HanimePullRefreshBox(
                 isRefreshing = isCurrentlyRefreshing,
-                onRefresh = { viewModel.getHomePage(isRefresh = true) },
-                enabled = showSimulatedUpdate || updateState !is AppUpdateState.Checking,
+                onRefresh = { onAction(HomeAction.Refresh) },
+                enabled = showSimulatedUpdate || !state.isCheckingForUpdate,
                 state = refreshState,
                 modifier = Modifier.fillMaxSize(),
                 // 顶栏浮在本容器之上而不是它的子节点，zIndex 管不到；指示器只能整体让到
@@ -182,7 +165,7 @@ fun SharedHomeScreen(
                 indicatorTopPadding = contentTopPadding,
             ) {
                 PageContent(
-                    isLoading = (!showSimulatedUpdate && updateState is AppUpdateState.Checking) ||
+                    isLoading = (!showSimulatedUpdate && state.isCheckingForUpdate) ||
                         pageState.isFirstPageLoading,
                     isError = pageState.isFirstPageError,
                     isEmpty = pageState.isFirstPageError || pageState.isFirstPageEmpty,
@@ -195,16 +178,16 @@ fun SharedHomeScreen(
                                     ?.toNetworkErrorMessageRes()
                                     ?.let { stringResource(it) }
                                     ?: "",
-                                onRetry = { viewModel.getHomePage(isRefresh = false) },
+                                onRetry = { onAction(HomeAction.Reload) },
                                 secondaryActions = {
                                     EgressEscapeActions(
-                                        onApplied = { viewModel.getHomePage(isRefresh = false) },
+                                        onSelected = { onAction(HomeAction.ChangeConnectionMode(it)) },
                                     )
                                 },
                             )
                         }
                     },
-                    loadingMessage = if (!showSimulatedUpdate && updateState is AppUpdateState.Checking) {
+                    loadingMessage = if (!showSimulatedUpdate && state.isCheckingForUpdate) {
                         stringResource(Res.string.checking_for_updates)
                     } else {
                         loadingHint
@@ -225,10 +208,10 @@ fun SharedHomeScreen(
                                 data = data,
                                 updateInfo = availableUpdate,
                                 announcements = announcements,
-                                isAVSite = isAVSite,
+                                isAVSite = preferences.isAvSite,
                                 onEvent = onEvent,
                                 onAnnouncementRead = {
-                                    viewModel.markAnnouncementsRead(listOf(it.stableKey))
+                                    onAction(HomeAction.MarkAnnouncementsRead(listOf(it.stableKey)))
                                 },
                                 contentTopPadding = contentTopPadding,
                                 listState = homeListState,
@@ -246,7 +229,7 @@ fun SharedHomeScreen(
             onNewAnimeListClick = { onEvent(HomeUiEvent.NavigateToPreview) },
             onAvatarClick = { onEvent(HomeUiEvent.OpenMine) },
             avatarUrl = pageState.dataOrNull?.page?.avatarUrl,
-            isLoggedIn = settings.isAlreadyLogin,
+            isLoggedIn = preferences.isAlreadyLogin,
             modifier = Modifier.zIndex(1f),
         )
     }
@@ -309,26 +292,18 @@ private fun BlockingAnnouncementPage(
  * 的页面后续按需注入。
  */
 @Composable
-private fun EgressEscapeActions(onApplied: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    fun apply(mode: ForceMode) {
-        scope.launch {
-            SettingsRepository.update { it.copy(egressForceMode = mode.name) }
-            rebuildSystemProxy()
-            onApplied()
-        }
-    }
+private fun EgressEscapeActions(onSelected: (HomeConnectionMode) -> Unit) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = { apply(ForceMode.ForceDirect) }) {
+        TextButton(onClick = { onSelected(HomeConnectionMode.Direct) }) {
             Text(stringResource(Res.string.egress_force_direct))
         }
-        TextButton(onClick = { apply(ForceMode.ForceGate) }) {
+        TextButton(onClick = { onSelected(HomeConnectionMode.Gateway) }) {
             Text(stringResource(Res.string.egress_force_gate))
         }
-        TextButton(onClick = { apply(ForceMode.Auto) }) {
+        TextButton(onClick = { onSelected(HomeConnectionMode.Automatic) }) {
             Text(stringResource(Res.string.egress_force_auto))
         }
     }

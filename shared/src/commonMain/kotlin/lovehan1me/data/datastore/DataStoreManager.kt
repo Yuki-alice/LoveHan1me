@@ -1,5 +1,7 @@
 package lovehan1me.data.datastore
 
+import lovehan1me.core.domain.model.AccountSession
+import lovehan1me.site.SiteCatalog
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -25,18 +27,22 @@ import lovehan1me.core.domain.model.ProxyType
 import lovehan1me.core.domain.model.SearchFilterPreset
 import lovehan1me.core.domain.model.SettingsStore
 import lovehan1me.core.domain.model.ThemeMode
+import lovehan1me.core.domain.model.VideoSiteMirror
 import lovehan1me.core.domain.model.VideoAspectMode
 import lovehan1me.core.domain.model.normalizeLongPressSpeed
 import lovehan1me.data.network.egress.platformSystemProxyUsable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import lovehan1me.video.contract.safeCombine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import lovehan1me.core.util.LogUtil
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -69,7 +75,10 @@ object DataStoreManager : SettingsStore {
     private const val KEY_SEARCH_FILTER_PRESETS = "search_filter_presets"
 
     /** CF clearance 按域存档整表序列化后放这个键上（见 [AppSettings.cfCookies]）。 */
+    private const val KEY_ACCOUNT_SESSIONS = "account_sessions"
     private const val KEY_CF_COOKIES = "cf_cookies"
+
+    private const val KEY_INACTIVE_SITE_MIRRORS = "inactive_video_site_mirrors"
 
     /** 每域出口覆盖整表序列化后放这个键上（见 [AppSettings.perDomainForceMode]）。 */
     private const val KEY_PER_DOMAIN_FORCE_MODE = "per_domain_force_mode"
@@ -82,6 +91,9 @@ object DataStoreManager : SettingsStore {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mutableSettings = MutableStateFlow(defaults)
     override val settings: StateFlow<AppSettings> = mutableSettings
+    private val mutableInitialSettingsLoaded = MutableStateFlow(false)
+    internal val initialSettingsLoaded = mutableInitialSettingsLoaded.asStateFlow()
+    private val writeMutex = Mutex()
 
     private val storedJson = Json {
         ignoreUnknownKeys = true
@@ -90,6 +102,8 @@ object DataStoreManager : SettingsStore {
 
     /** `Map<String,String>` 整表序列化共用（CF clearance 表 / 每域出口覆盖表）。 */
     private val stringMapSerializer = MapSerializer(String.serializer(), String.serializer())
+    private val accountSessionSerializer = MapSerializer(String.serializer(), AccountSession.serializer())
+    private val siteMirrorSerializer = MapSerializer(String.serializer(), VideoSiteMirror.serializer())
 
     private lateinit var dataStore: DataStore<Preferences>
     private lateinit var authStore: DataStore<Preferences>
@@ -106,43 +120,37 @@ object DataStoreManager : SettingsStore {
             authStore = PreferenceDataStoreFactory.createWithPath(
                 produceFile = { dataStoreFilePath(AUTH_FILE_NAME).toPath() },
             )
-            // 先开门：对象就绪即允许读写，磁盘读 + 默认值回填全放后台。
-            // update() 读合并视图（不是内存快照），故加载窗口内的写入
-            // 不会被回填覆盖；回填本身幂等（写回读到的同一份值）。调用方感知的
-            // settings 初值仍是 defaults，磁盘值到达后经 StateFlow 正常推送
-            // （data class 相等去重，无多余重组）。
             initialized = true
-            // 关键：DataStore 的 `data` 属性**每次访问都会构造一个新 Flow**（内部是
-            // `flow { ... }`）。若在 `combine(dataStore.data, authStore.data)` 里直接
-            // 读两次属性，combine 拿到的是两个不同时刻构造的 Flow；而 `update()` 也会
-            // 并发读 `.data.first()`。协程版本错位时，combineInternal 的 vararg 数组
-            // 可能出现 null 槽 → `this.$flows[this.$i] is null` 进程闪退。
-            // 这里在初始化阶段把两个 Flow 引用各快照一次，后续全走同一个实例，从根上
-            // 消掉"同一个属性读两次拿到不同 Flow"的窗口。
-            val mainData = dataStore.data
-            val authData = authStore.data
             scope.launch {
-                // 老存档的登录态键还在主文件里：搬到独立文件（auth 侧已有的不覆盖）。
-                runCatching { migrateAuthKeysToDedicatedStore(dataStore, authStore) }
-                val initial = mergeAuthPreferences(mainData.first(), authData.first())
-                    .toAppSettings()
-                // 首启/升级缺键回填：全量写盘放后台，首屏不等它。
-                runCatching {
-                    dataStore.edit { it.writeMain(initial) }
-                    authStore.edit { it.writeAuth(initial) }
+                writeMutex.withLock {
+                    runCatching { migrateAuthKeysToDedicatedStore(dataStore, authStore) }
+                    val initial = try {
+                        readSettings()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        LogUtil.w("DataStoreManager", "设置读取失败：${e.message}")
+                        null
+                    }
+                    if (initial != null) mutableSettings.value = initial
+                    mutableInitialSettingsLoaded.value = true
+                    if (initial != null) {
+                        runCatching {
+                            dataStore.edit { it.writeMain(initial) }
+                            authStore.edit { it.writeAuth(initial) }
+                        }
+                    }
                 }
-                mutableSettings.value = initial
-                safeCombine(mainData, authData) { main, auth ->
-                    mergeAuthPreferences(main, auth).toAppSettings()
-                }.collect { mutableSettings.value = it }
             }
         }
     }
 
-    override suspend fun update(transform: (AppSettings) -> AppSettings) {
+    private suspend fun readSettings(): AppSettings =
+        mergeAuthPreferences(dataStore.data.first(), authStore.data.first()).toAppSettings()
+
+    override suspend fun update(transform: (AppSettings) -> AppSettings) = writeMutex.withLock {
         check(initialized) { "DataStoreManager must be initialized before use" }
-        val merged = mergeAuthPreferences(dataStore.data.first(), authStore.data.first())
-        val updated = transform(merged.toAppSettings())
+        val updated = transform(readSettings())
         dataStore.edit { it.writeMain(updated) }
         authStore.edit { it.writeAuth(updated) }
         mutableSettings.value = updated
@@ -150,14 +158,13 @@ object DataStoreManager : SettingsStore {
 
     private val current: AppSettings get() = settings.value
 
-    suspend fun restoreBackup(values: Map<String, Any>) {
+    suspend fun restoreBackup(values: Map<String, Any>) = writeMutex.withLock {
         dataStore.edit { preferences ->
             values.filterKeys { it !in AUTH_KEYS }.forEach { (name, value) -> preferences.putRaw(name, value) }
         }
         // 登录态不随备份走：auth 存原样不动；合并视图重算，避免主存缺 auth 键
         // 把登录态读成默认值（否则恢复后会闪现一次"未登录"再纠正）。
-        val restored = mergeAuthPreferences(dataStore.data.first(), authStore.data.first())
-            .toAppSettings()
+        val restored = readSettings()
         dataStore.edit { it.writeMain(restored) }
         mutableSettings.value = restored
     }
@@ -179,13 +186,15 @@ object DataStoreManager : SettingsStore {
             string("nav_bar_style", defaults.navBarStyle.value)
         ),
         usageNoticeAccepted = bool("usage_notice_accepted_v2", defaults.usageNoticeAccepted),
-        isAlreadyLogin = bool("already_login", defaults.isAlreadyLogin),
+        accountSessions = this[stringPreferencesKey(KEY_ACCOUNT_SESSIONS)]?.let { encoded ->
+            runCatching { storedJson.decodeFromString(accountSessionSerializer, encoded) }.getOrDefault(emptyMap())
+        } ?: migrateLegacySession(
+            bool("already_login", false), string("cookie", ""), string("saved_user_id", ""),
+        ),
         localListNoticeDismissed = bool(
             "local_list_notice_dismissed",
             defaults.localListNoticeDismissed,
         ),
-        savedUserId = string("saved_user_id", defaults.savedUserId),
-        loginCookie = string("cookie", defaults.loginCookie),
         cfCookies = decodeCfCookies(
             raw = nullableString(KEY_CF_COOKIES),
             legacyCookie = nullableString(LEGACY_KEY_CF_COOKIE),
@@ -194,6 +203,9 @@ object DataStoreManager : SettingsStore {
         desktopBrowserUserAgent = string("desktop_browser_user_agent", defaults.desktopBrowserUserAgent),
         domainName = string("domain_name", defaults.domainName), selectedBaseUrl = string("selectedBaseUrl", defaults.selectedBaseUrl),
         useCustomMirrorSite = bool("use_custom_mirror_site", defaults.useCustomMirrorSite), customMirrorSite = string("custom_mirror_site", defaults.customMirrorSite),
+        inactiveVideoSiteMirrors = runCatching {
+            storedJson.decodeFromString(siteMirrorSerializer, string(KEY_INACTIVE_SITE_MIRRORS, "{}"))
+        }.getOrDefault(emptyMap()),
         appendCustomMirrorPath = bool("append_custom_mirror_path", defaults.appendCustomMirrorPath), useBuiltInHosts = bool("use_built_in_hosts", defaults.useBuiltInHosts),
         autoBuiltInHosts = bool("auto_built_in_hosts", defaults.autoBuiltInHosts),
         // 条件默认开：仅当用户没有可用代理时才默认开网关。
@@ -250,13 +262,18 @@ object DataStoreManager : SettingsStore {
     }
 
     private fun MutablePreferences.writeAuth(value: AppSettings) {
+        remove(booleanPreferencesKey("already_login"))
+        remove(stringPreferencesKey("saved_user_id"))
+        remove(stringPreferencesKey("cookie"))
         value.toMap().filterKeys { it in AUTH_KEYS }.forEach { (name, raw) -> putRaw(name, raw) }
     }
 
     private fun AppSettings.toMap(): Map<String, Any> = buildMap {
         put("app_language", appLanguage.preferenceValue); put("use_dark_mode", themeMode.value); put("app_theme_id", themeId); put("amoled_black", amoled); put("dynamic_subject_theme", dynamicSubjectTheme); put("app_contrast_level", contrastLevel.value)
         put("allow_pip_mode", allowPipMode); put("secure_mode", secureMode); put("disable_comments", disableComments); put("haptic_feedback_enabled", hapticFeedbackEnabled); put("nav_bar_style", navBarStyle.value)
-        put("usage_notice_accepted_v2", usageNoticeAccepted); put("already_login", isAlreadyLogin); put("local_list_notice_dismissed", localListNoticeDismissed); put("saved_user_id", savedUserId); put("cookie", loginCookie); put(KEY_CF_COOKIES, encodeCfCookies(cfCookies)); put("desktop_browser_user_agent", desktopBrowserUserAgent)
+        put("usage_notice_accepted_v2", usageNoticeAccepted); put("local_list_notice_dismissed", localListNoticeDismissed); put(KEY_CF_COOKIES, encodeCfCookies(cfCookies)); put("desktop_browser_user_agent", desktopBrowserUserAgent)
+        put(KEY_ACCOUNT_SESSIONS, storedJson.encodeToString(accountSessionSerializer, accountSessions))
+        put(KEY_INACTIVE_SITE_MIRRORS, storedJson.encodeToString(siteMirrorSerializer, inactiveVideoSiteMirrors))
         put("domain_name", domainName); put("selectedBaseUrl", selectedBaseUrl); put("use_custom_mirror_site", useCustomMirrorSite); put("custom_mirror_site", customMirrorSite); put("append_custom_mirror_path", appendCustomMirrorPath); put("use_built_in_hosts", useBuiltInHosts); put("auto_built_in_hosts", autoBuiltInHosts); put("use_ech_gate", useEchGate); put("egress_force_mode", egressForceMode); put(KEY_PER_DOMAIN_FORCE_MODE, encodeStringMap(perDomainForceMode)); put("custom_hosts_data", customHostsData); put("use_doh", useDoH); put("doh_preset", dohPreset); put("doh_custom_url", dohCustomUrl); put("doh_bootstrap_ips", dohBootstrapIps); put("doh_timeout_seconds", dohTimeoutSeconds); put("proxy_type", proxyType.id); put("proxy_ip", proxyIp); put("proxy_port", proxyPort); put("proxy_mode", proxyMode.id); put("proxy_rule_hosts", proxyRuleHosts); put("auto_mirror_guard", autoMirrorGuard.id); put("ech_gate_timeout_sec", echGateTimeoutSec); put("ech_gate_doh_url", echGateDohUrl); put("ech_gate_ech_b64", echGateEchB64)
         cachedUpdateJson?.let { put("app_update_cached_json", it) }; put("app_update_ignored_version_code", ignoredVersionCode); put("update_checked_at_ms", updateCheckedAtMs)
         cachedAnnouncementJson?.let { put("announcement_cached_json", it) }; put("announcement_read_keys", readAnnouncementKeys.joinToString(",")); put("download_count_limit", downloadCountLimit); put("download_speed_limit", downloadSpeedLimitIndex); put("use_private_storage", usePrivateStorage); safDownloadPath?.let { put("saf_download_path", it) }; put("collapse_downloaded_group", collapseDownloadedGroup)
@@ -373,13 +390,13 @@ object DataStoreManager : SettingsStore {
      * 导入方出现"填了 ID 却总是鉴权失败"的半截配置，故与 secret 成对排除。
      */
     private val AUTH_KEYS = setOf(
-        "already_login", "saved_user_id", "cookie", KEY_CF_COOKIES,
+        "already_login", "saved_user_id", "cookie", KEY_ACCOUNT_SESSIONS, KEY_CF_COOKIES,
         "danmaku_app_id", "danmaku_app_secret",
     )
 
     private val AUTH_BOOL_KEYS = listOf("already_login")
     private val AUTH_STRING_KEYS = listOf(
-        "saved_user_id", "cookie", KEY_CF_COOKIES,
+        "saved_user_id", "cookie", KEY_ACCOUNT_SESSIONS, KEY_CF_COOKIES,
         "danmaku_app_id", "danmaku_app_secret",
     )
 
@@ -478,4 +495,11 @@ internal fun danmakuCredentialsToPersist(
         "" to ""
     } else {
         appId to appSecret
+    }
+
+internal fun migrateLegacySession(loggedIn: Boolean, cookie: String, userId: String): Map<String, AccountSession> =
+    if (loggedIn || cookie.isNotBlank() || userId.isNotBlank()) {
+        mapOf(SiteCatalog.HANIME_ACCOUNT_SCOPE to AccountSession(loggedIn, cookie, userId))
+    } else {
+        emptyMap()
     }

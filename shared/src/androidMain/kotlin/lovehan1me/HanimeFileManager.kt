@@ -68,7 +68,7 @@ object HanimeFileManager {
         illegalCharsRegex.replace(this, "_")
 
     fun createVideoName(title: String, quality: String, suffix: String): String =
-        "${title.replaceAllIllegalChars()}_${quality}.$suffix"
+        "${title.replaceAllIllegalChars()}_${quality.replaceAllIllegalChars()}.${suffix.replaceAllIllegalChars()}"
 
     fun createVideoCoverName(title: String, suffix: String): String =
         "${title.replaceAllIllegalChars()}.$suffix"

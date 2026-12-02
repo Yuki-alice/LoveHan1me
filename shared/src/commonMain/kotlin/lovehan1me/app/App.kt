@@ -20,6 +20,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import lovehan1me.data.SettingsRepository
+import lovehan1me.data.datastore.DataStoreManager
 import lovehan1me.feature.onboarding.OnboardingWizard
 import lovehan1me.app.navigation.main.CloudflareRoute
 import lovehan1me.app.navigation.main.MainScaffold
@@ -33,6 +34,9 @@ import lovehan1me.app.navigation.main.VideoRoute
 import lovehan1me.core.util.LogUtil
 import lovehan1me.core.util.rememberCopyTextToClipboard
 import lovehan1me.feature.home.homepage.HomePageViewModel
+import lovehan1me.feature.home.homepage.HomeAction
+import lovehan1me.app.navigation.main.MainNavigationViewModel
+import lovehan1me.login_state_expired
 import lovehan1me.site.SiteSwitcher
 import lovehan1me.site.AutoMirrorSwitch
 import lovehan1me.data.network.egress.setNetworkChangeHandler
@@ -126,6 +130,12 @@ fun App(
         // 而"切站成功"这类提示恰恰是切换动作的反馈，最不该在切换瞬间消失。
         AppToast.Host()
 
+        val settingsLoaded by DataStoreManager.initialSettingsLoaded.collectAsStateWithLifecycle()
+        if (!settingsLoaded) {
+            StartupGateBackdrop()
+            return@HanimeTheme
+        }
+
         // ---- 软重启支点（详见 AppViewModelStore / SiteSwitcher）----
         // 1) 订阅代次：`SiteSwitcher.switchTo` 完成清理后 ++generation；
         // 2) `remember(generation)` 里把进程级 store 对齐到新代次（幂等 + 单调，
@@ -179,10 +189,10 @@ private fun AppContent(
     autoNavigateVideoCode: String?,
     autoNavigateExitAfterMs: Long,
 ) {
-    val homeViewModel: HomePageViewModel = sharedViewModel(::HomePageViewModel)
+    val homeViewModel: HomePageViewModel = sharedViewModel(AppFeatureFactory::home)
     // 复用 ViewModel 持有的回退栈：平台壳（Android intent 导航 / 返回键）与
     // 共享导航必须操作同一实例，否则会出现两套互不感知的栈。
-    val backStack = homeViewModel.mainBackStack
+    val backStack = sharedViewModel(::MainNavigationViewModel).backStack
     val scope = rememberCoroutineScope()
 
     // B3-3b：自动镜像切换的两处接线。
@@ -193,14 +203,14 @@ private fun AppContent(
     LaunchedEffect(Unit) {
         setNetworkChangeHandler { AutoMirrorSwitch.run() }
         AutoMirrorSwitch.switched.collect {
-            if (!refreshHub.refresh()) homeViewModel.getHomePage(isRefresh = true)
+            if (!refreshHub.refresh()) homeViewModel.onAction(HomeAction.Refresh)
         }
     }
 
     LaunchedEffect(homeViewModel) {
         homeViewModel.sessionExpiredMessage.collect { event ->
             event.message?.let(AppToast::error)
-                ?: AppToast.error(getString(event.fallbackResId))
+                ?: AppToast.error(getString(Res.string.login_state_expired))
         }
     }
 
@@ -226,6 +236,7 @@ private fun AppContent(
     }
 
     if (appAccessGranted) {
+        LaunchedEffect(Unit) { AppViewModel.initializeDownloads() }
         // 导航外壳：Bar / Rail 的选择、全屏路由（视频详情 / 设置）摘掉 chrome、
         // 内容宽度的测量与下发（扣除 Rail 占宽）全部收在 MainScaffold 内部。
         MainScaffold(
@@ -258,7 +269,7 @@ private fun AppContent(
                     SettingsRepository.setUsageNoticeAccepted(true)
                     showOnboarding = false
                     appAccessGranted = true
-                    homeViewModel.initializeHomePage()
+                    homeViewModel.onAction(HomeAction.Initialize)
                 }
             },
             onExit = onExit,

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlin.concurrent.Volatile
 import lovehan1me.feature.home.homepage.HomePageViewModel
+import lovehan1me.app.navigation.main.MainNavigationViewModel
 
 /**
  * 「当前一代」的 ViewModelStore —— 数据源热切换（软重启）的支点。
@@ -21,7 +22,7 @@ import lovehan1me.feature.home.homepage.HomePageViewModel
  * 旧的回退栈）。
  *
  * 所以热切换必须**换一代 store**。而 store 不能只换在 `App()` 的 CompositionLocal 里：
- * Android 的 `MainActivity` 也要用**同一个** `HomePageViewModel`（intent 深链、返回键、
+ * Android 的 `MainActivity` 也要用**同一个**导航 ViewModel（intent 深链、返回键、
  * 头像搜索跳转都直接操作 `mainBackStack`）。若 Activity 侧仍拿旧一代的 VM，切换后
  * 这些入口会压到一个已经不在界面上的栈里 —— 表现为"点了没反应"。
  *
@@ -80,12 +81,15 @@ object AppViewModelStore {
     /**
      * 取当前代次的 [HomePageViewModel]。
      *
-     * 与 `App()` 里 `sharedViewModel(::HomePageViewModel)` 拿到的是**同一个实例** ——
+     * 与 `App()` 里 `sharedViewModel(AppFeatureFactory::home)` 拿到的是**同一个实例** ——
      * 两者都从 [current] 取，且都用默认 key（`ViewModelProvider.DEFAULT_KEY +
      * ":" + canonicalName`），store 按 key 命中缓存返回同一对象。
      */
     fun homePageViewModel(): HomePageViewModel =
         ViewModelProvider.create(current, HomePageViewModelFactory).get(HomePageViewModel::class)
+
+    fun mainBackStack() =
+        ViewModelProvider.create(current, MainNavigationViewModelFactory).get(MainNavigationViewModel::class).backStack
 }
 
 /**
@@ -99,4 +103,7 @@ object AppViewModelStore {
  * `SharedViewModel.kt`），DSL 由 builder 自行适配各平台 Factory 形状，是唯一稳妥写法。
  */
 private val HomePageViewModelFactory: ViewModelProvider.Factory =
-    viewModelFactory { initializer { HomePageViewModel() } }
+    viewModelFactory { initializer { AppFeatureFactory.home() } }
+
+private val MainNavigationViewModelFactory: ViewModelProvider.Factory =
+    viewModelFactory { initializer { MainNavigationViewModel() } }

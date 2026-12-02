@@ -1,5 +1,7 @@
 package lovehan1me.core.platform
 
+import lovehan1me.core.domain.source.SiteId
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.site.hanime1.HanimeResolution
 import lovehan1me.data.SettingsRepository
 import lovehan1me.data.database.dao.Han1meDatabases
@@ -74,7 +76,7 @@ class IosDownloadSmokeTest {
         val db = Han1meDatabases.download
         val dao = db.hanimeDownloadDao
         runCatching { db.downloadGroupDao.insertDefaultGroup() }
-        runCatching { dao.delete(code, quality) }
+        runCatching { dao.delete(VideoKey(SiteId.Hanime1, code), quality) }
 
         val video = HanimeVideo(
             title = title,
@@ -90,14 +92,14 @@ class IosDownloadSmokeTest {
         IosDownloadWorkController.initialize()
         IosDownloadWorkController.addTask(
             video = video,
-            videoCode = code,
+            key = VideoKey(SiteId.Hanime1, code),
             quality = quality,
             groupId = DownloadGroupEntity.DEFAULT_GROUP_ID,
         )
 
         val done = withTimeoutOrNull(150_000L) {
             while (true) {
-                val e = dao.find(code, quality)
+                val e = dao.find(VideoKey(SiteId.Hanime1, code), quality)
                 if (e != null && e.state == DownloadState.Finished && e.downloadedLength > 0) {
                     return@withTimeoutOrNull e
                 }
@@ -106,7 +108,7 @@ class IosDownloadSmokeTest {
             }
             @Suppress("UNREACHABLE_CODE") null
         }
-        assertTrue(done != null, "150s 内未 Finished：state=${dao.find(code, quality)?.state}")
+        assertTrue(done != null, "150s 内未 Finished：state=${dao.find(VideoKey(SiteId.Hanime1, code), quality)?.state}")
         done!!
 
         val documents = NSSearchPathForDirectoriesInDomains(
@@ -124,7 +126,7 @@ class IosDownloadSmokeTest {
 
         IosDownloadWorkController.deleteTask(done)
         val cleaned = withTimeoutOrNull(10_000L) {
-            while (dao.find(code, quality) != null) delay(250L)
+            while (dao.find(VideoKey(SiteId.Hanime1, code), quality) != null) delay(250L)
             true
         } ?: false
         assertTrue(cleaned, "deleteTask 后 DB 行未清除")

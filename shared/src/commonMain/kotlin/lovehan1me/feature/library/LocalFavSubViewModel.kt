@@ -1,4 +1,6 @@
 package lovehan1me.feature.library
+import lovehan1me.core.domain.source.VideoKey
+import lovehan1me.site.SiteIdentity
 import lovehan1me.core.platform.ioDispatcher
 
 import lovehan1me.data.LocalListRepository
@@ -25,6 +27,8 @@ import kotlinx.coroutines.launch
 class LocalFavSubViewModel(
     private val scope: CoroutineScope,
 ) : FavVideoListController {
+    private val siteId = SiteIdentity.currentVideoSite.id
+
 
     private val itemsStateFlow =
         MutableStateFlow<PageLoadingState<MyListItems<HanimeInfo>>>(PageLoadingState.Loading)
@@ -53,7 +57,7 @@ class LocalFavSubViewModel(
     private fun reload() {
         loadJob?.cancel()
         loadJob = scope.launch {
-            LocalListRepository.observeFavorites().collect { list ->
+            LocalListRepository.observeFavorites(siteId).collect { list ->
                 itemsFlow.value = list
                 loadedPageCountFlow.value = 1
                 isLoadingMoreFlow.value = false
@@ -65,7 +69,7 @@ class LocalFavSubViewModel(
     override fun deleteMyFavVideo(videoCode: String, position: Int) {
         scope.launch(ioDispatcher) {
             runCatching {
-                LocalListRepository.removeItem(LocalListRepository.FAVORITE_CODE, videoCode)
+                LocalListRepository.removeItem(LocalListRepository.FAVORITE_CODE, VideoKey(siteId, videoCode))
             }.onSuccess {
                 deleteFlow.emit(WebsiteState.Success(true))
             }.onFailure {

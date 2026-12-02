@@ -30,7 +30,7 @@ import lovehan1me.Res
 import lovehan1me.delete
 import lovehan1me.ic_search
 import lovehan1me.ic_close
-import lovehan1me.data.database.entity.SearchHistoryEntity
+import lovehan1me.core.domain.search.SearchHistoryEntry
 import lovehan1me.ui.component.IconButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,9 +132,9 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun SearchHistoryList(
-    histories: List<SearchHistoryEntity>,
+    histories: List<SearchHistoryEntry>,
     onHistoryClick: (String) -> Unit,
-    onDeleteHistory: (SearchHistoryEntity) -> Unit,
+    onDeleteHistory: (SearchHistoryEntry) -> Unit,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(

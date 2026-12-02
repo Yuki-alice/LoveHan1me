@@ -1,5 +1,6 @@
 package lovehan1me.core.platform
 
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.data.database.entity.download.HanimeDownloadEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -33,16 +34,13 @@ interface DownloadWorkController {
     /** 删除任务（含已下产物） */
     fun deleteTask(entity: HanimeDownloadEntity) {}
 
-    /** 删除某视频的产物文件夹（删除已下载记录时调用） */
-    fun deleteVideoFolder(videoCode: String) {}
-
     /**
      * 发起下载（视频页「下载」按钮）。[video] 携带各清晰度直链
      * （[lovehan1me.core.domain.model.HanimeVideo.videoUrls]）。
      */
     suspend fun addTask(
         video: lovehan1me.core.domain.model.HanimeVideo,
-        videoCode: String,
+        key: VideoKey,
         quality: String?,
         groupId: Int,
         redownload: Boolean = false,

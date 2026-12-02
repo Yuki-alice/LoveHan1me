@@ -970,4 +970,9 @@
     <string name="loading_replies">正在載入回覆</string>
     <string name="replies_count">%1$d 則回覆</string>
     <string name="collapse_replies">收起回覆</string>
+    <string name="cf_desktop_window_opening">正在開啟獨立驗證視窗…</string>
+    <string name="cf_desktop_browser_session">請在網站頁面完成人機驗證。通過後可在同一個視窗繼續瀏覽。</string>
+    <string name="cf_desktop_window_failed">無法開啟獨立驗證視窗。可以重試，或在系統瀏覽器繼續。</string>
+    <string name="cf_desktop_window_invalid">驗證網址無效。</string>
+    <string name="cf_desktop_browser_failed">無法開啟系統瀏覽器。</string>
 </resources>

@@ -1,9 +1,8 @@
 package lovehan1me.app.navigation.settings
 
 import lovehan1me.cache_usage_summary
-import lovehan1me.core.constant.HanimeConstants.AV_URL
-import lovehan1me.core.constant.HanimeConstants.HANIME_HOSTNAME
-import lovehan1me.core.constant.HanimeConstants.HANIME_URL
+import lovehan1me.site.SiteCatalog
+import lovehan1me.site.SiteIdentity
 import lovehan1me.Res
 import lovehan1me.core.util.formatFileSize
 import org.jetbrains.compose.resources.getString
@@ -13,12 +12,14 @@ import org.jetbrains.compose.resources.getString
 // P6d-3-C2：context.getString→边界预解析。调用方（remember{} 内 plain builder）
 // 无法调 @Composable/suspend，故字符串在 composable 层 stringResource 解析后以 String 传入。
 
-fun buildDomainOptions(defaultLabel: String, alternativeLabel: String): List<Pair<String, String>> = listOf(
-    "${HANIME_HOSTNAME[0]} ($defaultLabel)" to HANIME_URL[0],
-    "${HANIME_HOSTNAME[1]} ($alternativeLabel)" to HANIME_URL[1],
-    "${HANIME_HOSTNAME[2]} ($alternativeLabel)" to HANIME_URL[2],
-    "${HANIME_HOSTNAME[3]} (av)" to AV_URL,
-)
+fun buildDomainOptions(defaultLabel: String, alternativeLabel: String): List<Pair<String, String>> =
+    SiteCatalog.videoSites.flatMap { site ->
+        site.baseUrls.mapIndexed { index, url ->
+            val host = SiteIdentity.toHostName(url)
+            val label = if (index == 0) defaultLabel else alternativeLabel
+            (if (site.baseUrls.size == 1) host else "$host ($label)") to url
+        }
+    }
 
 suspend fun generateClearCacheSummary(size: Long): String {
     // 原实现为 androidx parseAsHtml 后被调用点 .toString()（span 从未实际生效），

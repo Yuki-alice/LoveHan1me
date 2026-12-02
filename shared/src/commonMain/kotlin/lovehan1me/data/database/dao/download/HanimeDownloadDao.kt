@@ -1,5 +1,6 @@
 package lovehan1me.data.database.dao.download
 
+import lovehan1me.core.domain.source.VideoKey
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -24,8 +25,8 @@ abstract class HanimeDownloadDao {
      *
      * 名字起得不好
      */
-    @Query("SELECT * FROM HanimeDownloadEntity WHERE state != ${DownloadState.Mask.FINISHED} ORDER BY id DESC")
-    abstract fun loadAllDownloadingHanime(): Flow<MutableList<HanimeDownloadEntity>>
+    @Query("SELECT * FROM HanimeDownloadEntity WHERE siteId = :siteId AND state != ${DownloadState.Mask.FINISHED} ORDER BY id DESC")
+    abstract fun loadAllDownloadingHanime(siteId: String): Flow<MutableList<HanimeDownloadEntity>>
 
     @Query("SELECT * FROM HanimeDownloadEntity ORDER BY id ASC")
     abstract suspend fun getAll(): List<HanimeDownloadEntity>
@@ -45,25 +46,25 @@ abstract class HanimeDownloadDao {
     abstract suspend fun loadDownloadingHanimeOnce(limit: Int): MutableList<HanimeDownloadEntity>
 
     @Query(
-        "SELECT * FROM HanimeDownloadEntity WHERE state = ${DownloadState.Mask.FINISHED} ORDER BY " +
+        "SELECT * FROM HanimeDownloadEntity WHERE siteId = :siteId AND state = ${DownloadState.Mask.FINISHED} ORDER BY " +
                 "CASE WHEN :ascending THEN title END ASC, CASE WHEN NOT :ascending THEN title END DESC"
     )
     @Transaction
-    abstract fun loadAllDownloadedHanimeByTitle(ascending: Boolean): Flow<MutableList<VideoWithCategories>>
+    abstract fun loadAllDownloadedHanimeByTitle(ascending: Boolean, siteId: String): Flow<MutableList<VideoWithCategories>>
 
     @Query(
-        "SELECT * FROM HanimeDownloadEntity WHERE state = ${DownloadState.Mask.FINISHED} ORDER BY " +
+        "SELECT * FROM HanimeDownloadEntity WHERE siteId = :siteId AND state = ${DownloadState.Mask.FINISHED} ORDER BY " +
                 "CASE WHEN :ascending THEN id END ASC, CASE WHEN NOT :ascending THEN id END DESC"
     )
     @Transaction
-    abstract fun loadAllDownloadedHanimeById(ascending: Boolean): Flow<MutableList<VideoWithCategories>>
+    abstract fun loadAllDownloadedHanimeById(ascending: Boolean, siteId: String): Flow<MutableList<VideoWithCategories>>
 
-    @Query("DELETE FROM HanimeDownloadEntity WHERE (`videoCode` = :videoCode AND `quality` = :quality)")
+    @Query("DELETE FROM HanimeDownloadEntity WHERE (siteId = :siteId AND `videoCode` = :videoCode AND `quality` = :quality)")
 //    @Deprecated("查屁")
-    abstract suspend fun delete(videoCode: String, quality: String)
+    abstract suspend fun delete(videoCode: String, quality: String, siteId: String)
 
-    @Query("DELETE FROM HanimeDownloadEntity WHERE (`videoCode` = :videoCode)")
-    abstract suspend fun delete(videoCode: String)
+    @Query("DELETE FROM HanimeDownloadEntity WHERE (siteId = :siteId AND `videoCode` = :videoCode)")
+    abstract suspend fun deleteForSite(videoCode: String, siteId: String)
 
     //@Query("UPDATE HanimeDownloadEntity SET `isDownloading` = 0")
     @Query("UPDATE HanimeDownloadEntity SET `state` = ${DownloadState.Mask.PAUSED}")
@@ -74,6 +75,13 @@ abstract class HanimeDownloadDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun insert(entity: HanimeDownloadEntity)
+
+    @Transaction
+    open suspend fun insertIfMissing(entity: HanimeDownloadEntity): Boolean {
+        if (find(entity.videoKey, entity.quality) != null) return false
+        insert(entity)
+        return true
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun insertAll(entities: List<HanimeDownloadEntity>)
@@ -92,20 +100,31 @@ abstract class HanimeDownloadDao {
      * 状态流转（Queued/Downloading/Paused/Failed/Finished）走各自的整行写入，
      * 这里**故意不碰 state**。
      */
-    @Query("UPDATE HanimeDownloadEntity SET downloadedLength = :downloaded WHERE videoCode = :videoCode AND quality = :quality")
-    abstract suspend fun updateDownloadedLength(videoCode: String, quality: String, downloaded: Long): Int
+    @Query("UPDATE HanimeDownloadEntity SET downloadedLength = :downloaded WHERE siteId = :siteId AND videoCode = :videoCode AND quality = :quality")
+    abstract suspend fun updateDownloadedLength(videoCode: String, quality: String, downloaded: Long, siteId: String): Int
 
-    @Query("SELECT * FROM HanimeDownloadEntity WHERE (`videoCode` = :videoCode AND `quality` = :quality) LIMIT 1")
-    abstract suspend fun find(videoCode: String, quality: String): HanimeDownloadEntity?
+    @Query("SELECT * FROM HanimeDownloadEntity WHERE (siteId = :siteId AND `videoCode` = :videoCode AND `quality` = :quality) ORDER BY id DESC LIMIT 1")
+    abstract suspend fun find(videoCode: String, quality: String, siteId: String): HanimeDownloadEntity?
 
-    @Query("SELECT * FROM HanimeDownloadEntity WHERE (`videoCode` = :videoCode) LIMIT 1")
-    abstract suspend fun find(videoCode: String): HanimeDownloadEntity?
+    @Query("SELECT * FROM HanimeDownloadEntity WHERE siteId = :siteId AND videoCode = :videoCode ORDER BY (state = ${DownloadState.Mask.FINISHED}) DESC, id DESC LIMIT 1")
+    abstract suspend fun findForSite(videoCode: String, siteId: String): HanimeDownloadEntity?
 
-    @Query("SELECT COUNT(*) FROM HanimeDownloadEntity WHERE (`videoCode` = :videoCode)")
+    @Query("SELECT COUNT(*) FROM HanimeDownloadEntity WHERE (siteId = :siteId AND `videoCode` = :videoCode)")
 //    @Deprecated("查屁")
-    abstract suspend fun countBy(videoCode: String): Int
+    abstract suspend fun countBy(videoCode: String, siteId: String): Int
     // 更新已下载的某视频的分组
-    @Query("UPDATE HanimeDownloadEntity SET groupId = :newGroupId WHERE videoCode = :videoCode")
-    abstract suspend fun updateVideoGroup(videoCode: String, newGroupId: Int)
+    @Query("UPDATE HanimeDownloadEntity SET groupId = :newGroupId WHERE siteId = :siteId AND videoCode = :videoCode")
+    abstract suspend fun updateVideoGroup(videoCode: String, newGroupId: Int, siteId: String)
+
+
+    @Query("SELECT * FROM HanimeDownloadEntity WHERE videoCode = :code AND quality = :quality AND storageFolder = '' ORDER BY id DESC LIMIT 1")
+    abstract suspend fun findLegacyDownload(code: String, quality: String): HanimeDownloadEntity?
+
+    suspend fun find(key: VideoKey, quality: String) = find(key.videoId, quality, key.siteId.value)
+    suspend fun find(key: VideoKey) = findForSite(key.videoId, key.siteId.value)
+    suspend fun delete(key: VideoKey, quality: String) = delete(key.videoId, quality, key.siteId.value)
+    suspend fun delete(key: VideoKey) = deleteForSite(key.videoId, key.siteId.value)
+    suspend fun updateDownloadedLength(key: VideoKey, quality: String, downloaded: Long) =
+        updateDownloadedLength(key.videoId, quality, downloaded, key.siteId.value)
 
 }

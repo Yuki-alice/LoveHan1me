@@ -34,4 +34,5 @@ data class ListItemExport(
     val reviews: String? = null,
     val currentArtist: String? = null,
     val addedAt: Long = 0,
+    val siteId: String? = null,
 )

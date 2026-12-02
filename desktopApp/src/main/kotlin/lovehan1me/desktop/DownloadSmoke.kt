@@ -1,5 +1,7 @@
 package lovehan1me.desktop
 
+import lovehan1me.core.domain.source.SiteId
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.data.SettingsRepository
 import lovehan1me.data.database.dao.Han1meDatabases
 import lovehan1me.data.database.dao.createDownloadDatabase
@@ -36,7 +38,7 @@ private fun insertTask(code: String, title: String, url: String): Boolean {
     runBlocking {
         runCatching { db.downloadGroupDao.insertDefaultGroup() }
             .onFailure { println("[SMOKE] insertDefaultGroup failed: $it") }
-        runCatching { dao.delete(code) }
+        runCatching { dao.delete(VideoKey(SiteId.Hanime1, code)) }
             .onFailure { println("[SMOKE] delete old task failed: $it") }
     }
     println("[SMOKE] inserting task $code ...")
@@ -69,7 +71,7 @@ private fun pollState(code: String, timeoutMs: Long, expect: (DownloadState, Han
     val deadline = now() + timeoutMs
     val dao = Han1meDatabases.download.hanimeDownloadDao
     while (now() < deadline) {
-        val e = runBlocking { dao.find(code, "1080P") }
+        val e = runBlocking { dao.find(VideoKey(SiteId.Hanime1, code), "1080P") }
         if (e != null && expect(e.state, e)) return e
         Thread.sleep(500)
     }
@@ -122,7 +124,7 @@ private fun runT0FkCheck(): Boolean {
                     length = 0L, downloadedLength = 0L, state = DownloadState.Queued,
                 )
             )
-            val found = downloadDao.find("diag-a", "1080P")
+            val found = downloadDao.find(VideoKey(SiteId.Hanime1, "diag-a"), "1080P")
             if (found != null) "SUCCESS" else "INSERT_OK_BUT_FIND_NULL"
         }.getOrElse { it.message ?: it::class.simpleName.orEmpty() }
     }
@@ -187,7 +189,7 @@ private fun runSmoke(): Boolean {
     }
     val half = HALF_SIZE
     runBlocking {
-        Han1meDatabases.download.hanimeDownloadDao.find(T2_CODE, "1080P")?.let {
+        Han1meDatabases.download.hanimeDownloadDao.find(VideoKey(SiteId.Hanime1, T2_CODE), "1080P")?.let {
             Han1meDatabases.download.hanimeDownloadDao.update(
                 it.copy(length = FULL_SIZE, downloadedLength = half, state = DownloadState.Downloading),
             )

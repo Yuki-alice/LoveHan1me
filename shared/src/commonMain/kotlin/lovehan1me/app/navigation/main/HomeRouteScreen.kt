@@ -2,6 +2,7 @@ package lovehan1me.app.navigation.main
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import lovehan1me.app.sharedViewModel
+import lovehan1me.app.AppFeatureFactory
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import lovehan1me.Res
@@ -29,6 +31,7 @@ import lovehan1me.ui.component.TripleButtonDialog
 import lovehan1me.feature.home.dailycheckin.formatHm
 import lovehan1me.feature.home.dailycheckin.today
 import lovehan1me.feature.home.homepage.HomeUiEvent
+import lovehan1me.feature.home.homepage.HomeAction
 import lovehan1me.feature.home.homepage.HomePageViewModel
 import lovehan1me.feature.home.homepage.LocalSearchHistoryQuery
 import lovehan1me.feature.home.homepage.SharedHomeScreen
@@ -62,11 +65,15 @@ fun SharedHomeRouteScreen(
     onExit: () -> Unit,
     // M2：调用方（App）可提升 VM，以便登录成功后刷新首页；默认与独立调用一致
     //（同 owner 下 sharedViewModel 同 key 命中同一实例）。
-    viewModel: HomePageViewModel = sharedViewModel(::HomePageViewModel),
+    viewModel: HomePageViewModel = sharedViewModel(AppFeatureFactory::home),
 ) {
     // 裸 viewModel() 在桌面/iOS 必崩（默认 SavedStateViewModelFactory(nonAndroid)
     // 调 Factory.create(String, CreationExtras) 抛 UnsupportedOperationException，
     // M1 桌面冒烟实测），统一走 sharedViewModel helper。
+    val homeState by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(homeState.preferences.usageNoticeAccepted) {
+        viewModel.onAction(HomeAction.Initialize)
+    }
     val checkInEnabled by SettingsRepository.checkInEnabledFlow.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val checkInViewModel: CheckInCalendarViewModel? =
@@ -86,7 +93,8 @@ fun SharedHomeRouteScreen(
         }
     ) {
         SharedHomeScreen(
-            viewModel = viewModel,
+            state = homeState,
+            onAction = viewModel::onAction,
             onEvent = { event ->
                 when (event) {
                     is HomeUiEvent.NavigateToPreview -> onNavigateToPreview()
@@ -100,7 +108,7 @@ fun SharedHomeRouteScreen(
                         runCatching { uriHandler.openUri(event.downloadUrl) }
                             .onFailure { scope.launch { AppToast.error(getString(Res.string.update_link_open_failed)) } }
                     }
-                    is HomeUiEvent.IgnoreUpdate -> viewModel.ignoreUpdate(event.versionCode)
+                    is HomeUiEvent.IgnoreUpdate -> viewModel.onAction(HomeAction.IgnoreUpdate(event.versionCode))
                 }
             }
         )

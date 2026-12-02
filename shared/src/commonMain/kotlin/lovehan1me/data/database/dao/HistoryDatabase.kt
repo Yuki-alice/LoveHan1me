@@ -7,6 +7,7 @@ import androidx.room.RoomDatabaseConstructor
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import lovehan1me.site.javchuUrlSql
 import lovehan1me.data.database.entity.HanimeAdvancedSearchHistoryEntity
 import lovehan1me.data.database.entity.SearchHistoryEntity
 import lovehan1me.data.database.entity.WatchHistoryEntity
@@ -22,7 +23,7 @@ import lovehan1me.data.database.entity.WatchHistoryEntity
     entities = [SearchHistoryEntity::class,
         WatchHistoryEntity::class,
         HanimeAdvancedSearchHistoryEntity::class],
-    version = 4, exportSchema = false
+    version = 5, exportSchema = false
 )
 @ConstructedBy(HistoryDatabaseConstructor::class)
 abstract class HistoryDatabase : RoomDatabase() {
@@ -102,6 +103,15 @@ abstract class HistoryDatabase : RoomDatabase() {
             )
         }
     }
+
+    object Migration4To5 : Migration(4, 5) {
+        override fun migrate(connection: SQLiteConnection) {
+            connection.execSQL("ALTER TABLE WatchHistoryEntity ADD COLUMN siteId TEXT NOT NULL DEFAULT 'hanime1'")
+            connection.execSQL("UPDATE WatchHistoryEntity SET siteId = 'javchu' WHERE ${javchuUrlSql("coverUrl")}")
+            connection.execSQL("CREATE INDEX index_WatchHistoryEntity_siteId_videoCode ON WatchHistoryEntity(siteId, videoCode)")
+        }
+    }
+
 }
 
 /** 建库入口（平台 API，见各端 actual）。 */
@@ -117,4 +127,5 @@ internal val HISTORY_MIGRATIONS: Array<Migration> = arrayOf(
     HistoryDatabase.Migration1To2,
     HistoryDatabase.Migration2To3,
     HistoryDatabase.Migration3To4,
+    HistoryDatabase.Migration4To5,
 )

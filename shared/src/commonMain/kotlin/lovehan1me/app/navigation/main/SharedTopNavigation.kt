@@ -39,6 +39,7 @@ import androidx.navigation3.ui.NavDisplay
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import lovehan1me.app.AppFeatureFactory
 import lovehan1me.Res
 import lovehan1me.cancel
 import lovehan1me.confirm
@@ -76,6 +77,7 @@ import lovehan1me.app.navigation.settings.SettingsScaffold
 import lovehan1me.app.navigation.settings.ThemeAuditRoute
 import lovehan1me.app.navigation.settings.VideoPlaybackSettingsRoute
 import lovehan1me.feature.home.homepage.HomePageViewModel
+import lovehan1me.feature.home.homepage.HomeAction
 import lovehan1me.feature.home.artist.ArtistDetailScreen
 import lovehan1me.feature.home.playlist.SitePlaylistScreen
 import lovehan1me.core.platform.downloadWorkController
@@ -118,7 +120,7 @@ fun SharedTopNavigation(
     val onBack: () -> Unit = { backStack.removeLast() }
     // 同一视频连续点两次不重复压栈（launchSingleTop 只挡连续相同 key，不影响选集链）。
     val onNavigateToVideo: (String) -> Unit =
-        { code -> backStack.add(VideoRoute(code), launchSingleTop = true) }
+        { code -> backStack.add(VideoRoute(code, siteId = SiteIdentity.currentVideoSite.id), launchSingleTop = true) }
     val scope = rememberCoroutineScope()
 
     // M4：注入实现使用的共享上下文
@@ -228,7 +230,9 @@ fun SharedTopNavigation(
         entry<WatchHistoryRoute> {
             WatchHistoryRouteScreen(
                 onBack = onBack,
-                onNavigateToVideo = onNavigateToVideo,
+                onNavigateToVideo = { key ->
+                    backStack.add(VideoRoute(key.videoId, siteId = key.siteId), launchSingleTop = true)
+                },
             )
         }
         entry<MyFavVideoRoute> {
@@ -275,8 +279,8 @@ fun SharedTopNavigation(
                 // 传非空即启用确认框；:app 侧 AndroidShell 同理自理。
                 DownloadRouteScreen(
                     onBack = onBack,
-                    onNavigateToVideo = { code -> backStack.add(VideoRoute(code)) },
-                    onNavigateToLocalVideo = { code, uri -> backStack.add(VideoRoute(code, uri)) },
+                    onNavigateToVideo = { key -> backStack.add(VideoRoute(key.videoId, siteId = key.siteId)) },
+                    onNavigateToLocalVideo = { key, uri -> backStack.add(VideoRoute(key.videoId, uri, key.siteId)) },
                     onImportDownloaded = {},
                 )
             }
@@ -300,13 +304,13 @@ fun SharedTopNavigation(
                     onPickAvatarImage = null,
                     pendingAvatarCropResult = pendingAvatarCropResult,
                     onAvatarCropResultConsumed = { pendingAvatarCropResult = null },
-                    onRefreshHome = { homeViewModel.getHomePage() },
+                    onRefreshHome = { homeViewModel.onAction(HomeAction.Reload) },
                     onNavigateToLogin = { backStack.add(LoginRoute) },
                     isLogoutConfirmedByCaller = false,
                     onLogout = {
                         scope.launch {
                             logout()
-                            homeViewModel.getHomePage()
+                            homeViewModel.onAction(HomeAction.Reload)
                             // 用切 tab 而非 popTo：popTo(HomeRoute) 会把 Mine/Discover
                             // 整个顶层栈删掉；切 tab 切到首页且各栈保留。
                             backStack.addTopLevel(HomeRoute)
@@ -327,7 +331,7 @@ fun SharedTopNavigation(
                     onOpenManualCookies = { backStack.add(ManualCookiesRoute) },
                     onLoginSucceeded = {
                         backStack.popTo(LoginRoute, inclusive = true)
-                        homeViewModel.getHomePage()
+                        homeViewModel.onAction(HomeAction.Reload)
                     },
                 )
             }
@@ -337,7 +341,7 @@ fun SharedTopNavigation(
                 onBack = onBack,
                 onLoginSucceeded = {
                     backStack.popTo(LoginRoute, inclusive = true)
-                    homeViewModel.getHomePage()
+                    homeViewModel.onAction(HomeAction.Reload)
                 },
             )
         }
@@ -540,11 +544,15 @@ fun SharedTopNavigation(
             )
         }
         entry<PreviewRoute>(metadata = pageTransition()) {
+            val openReleasePreview: (() -> Unit)? =
+                if (AppFeatureFactory.releasePreviewSource(SiteIdentity.currentVideoSite) != null) {
+                    { backStack.add(GetchuPreviewRoute) }
+                } else {
+                    null
+                }
             PreviewRouteScreen(
                 onBack = onBack,
-                onNavigateToGetchuPreview = {
-                    backStack.add(GetchuPreviewRoute)
-                },
+                onNavigateToGetchuPreview = openReleasePreview,
                 onNavigateToPreviewComment = { date, dateCode ->
                     backStack.add(PreviewCommentRoute(date, dateCode))
                 },
@@ -591,7 +599,7 @@ fun SharedTopNavigation(
                     scope.launch {
                         downloadWorkController().addTask(
                             video = request.video,
-                            videoCode = request.videoCode,
+                            key = request.key,
                             quality = request.quality,
                             groupId = request.groupId,
                             redownload = request.redownload,

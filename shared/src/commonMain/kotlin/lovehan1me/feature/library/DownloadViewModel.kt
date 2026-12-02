@@ -1,4 +1,6 @@
 package lovehan1me.feature.library
+import lovehan1me.core.domain.source.VideoKey
+import lovehan1me.site.SiteIdentity
 import lovehan1me.core.platform.ioDispatcher
 
 import androidx.lifecycle.ViewModel
@@ -26,6 +28,8 @@ import kotlinx.coroutines.launch
  * 实现分组移动、重命名等
  */
 class DownloadViewModel : ViewModel() {
+    private val siteId = SiteIdentity.currentVideoSite.id
+
 
     private val _downloaded = MutableStateFlow(mutableListOf<VideoWithCategories>())
     val downloaded = _downloaded.asStateFlow()
@@ -50,7 +54,7 @@ class DownloadViewModel : ViewModel() {
             )
 
     fun loadAllDownloadingHanime() =
-        DatabaseRepo.HanimeDownload.loadAllDownloadingHanime()
+        DatabaseRepo.HanimeDownload.loadAllDownloadingHanime(siteId)
             .catch { e -> e.printStackTrace() }
             .flowOn(ioDispatcher)
 
@@ -59,7 +63,7 @@ class DownloadViewModel : ViewModel() {
         ascending: Boolean = false,
     ) {
         launchSafely("DownloadViewModel.loadAllDownloadedHanime") {
-            DatabaseRepo.HanimeDownload.loadAllDownloadedHanime(sortedBy, ascending)
+            DatabaseRepo.HanimeDownload.loadAllDownloadedHanime(sortedBy, ascending, siteId)
                 .catch { e -> e.printStackTrace() }
                 .flowOn(ioDispatcher)
                 .collect {
@@ -76,9 +80,9 @@ class DownloadViewModel : ViewModel() {
      * @param videoCode 视频唯一标识码
      * @param selectedGroupId 目标分组的ID
      */
-    fun updateVideoGroup(videoCode: String, selectedGroupId: Int) {
+    fun updateVideoGroup(key: VideoKey, selectedGroupId: Int) {
         launchSafely("DownloadViewModel.updateVideoGroup") {
-            DatabaseRepo.HanimeDownload.updateVideoGroup(videoCode, selectedGroupId)
+            DatabaseRepo.HanimeDownload.updateVideoGroup(key, selectedGroupId)
         }
     }
 
@@ -132,9 +136,9 @@ class DownloadViewModel : ViewModel() {
         }
     }
 
-    fun deleteDownloadHanimeBy(videoCode: String, quality: String) {
+    fun deleteDownloadHanimeBy(key: VideoKey, quality: String) {
         launchSafely("DownloadViewModel.deleteDownloadHanimeBy", ioDispatcher) {
-            DatabaseRepo.HanimeDownload.delete(videoCode, quality)
+            DatabaseRepo.HanimeDownload.delete(key, quality)
         }
     }
 }

@@ -37,6 +37,7 @@ class HanimeBaseService(
         duration: String? = null,
         tags: Set<String> = emptySet(),
         brands: Set<String> = emptySet(),
+        baseUrl: String = this.baseUrl,
     ): HttpResponse = client.get(baseUrl + "search") {
         url {
             parameters.append("page", page.toString())
@@ -53,6 +54,7 @@ class HanimeBaseService(
 
     suspend fun getHanimeVideo(
         videoCode: String,
+        baseUrl: String = this.baseUrl,
     ): HttpResponse = client.get(baseUrl + "watch") {
         url { parameters.append("v", videoCode) }
     }
@@ -66,6 +68,7 @@ class HanimeBaseService(
         email: String,
         password: String,
         csrfToken_1: String? = csrfToken,
+        baseUrl: String = this.baseUrl,
     ): HttpResponse {
         val form = Parameters.build {
             if (csrfToken != null) append("_token", csrfToken)
@@ -77,7 +80,7 @@ class HanimeBaseService(
         }
     }
 
-    suspend fun getLoginPage(): HttpResponse = client.get(baseUrl + "login")
+    suspend fun getLoginPage(baseUrl: String = this.baseUrl): HttpResponse = client.get(baseUrl + "login")
 
     suspend fun getMySubscriptions(
         page: Int,

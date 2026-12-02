@@ -1,6 +1,9 @@
 package lovehan1me.data.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
+import lovehan1me.site.legacyVideoSite
 
 /**
  * 本地列表中的单个视频元数据快照。
@@ -12,7 +15,8 @@ import androidx.room.Entity
  */
 @Entity(
     tableName = "LocalListItemEntity",
-    primaryKeys = ["listCode", "videoCode"],
+    primaryKeys = ["listCode", "siteId", "videoCode"],
+    indices = [Index(value = ["siteId", "videoCode"])],
 )
 data class LocalListItemEntity(
     val listCode: String,
@@ -26,4 +30,6 @@ data class LocalListItemEntity(
     val reviews: String? = null,
     val currentArtist: String? = null,
     val addedAt: Long,
+    @ColumnInfo(defaultValue = "'hanime1'")
+    val siteId: String = legacyVideoSite(coverUrl).value,
 )

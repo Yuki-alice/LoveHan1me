@@ -36,14 +36,13 @@ fun GetchuPreviewDetailScreen(
     onNavigateToVideoUrl: (String) -> Unit,
     viewModel: GetchuPreviewViewModel,
 ) {
-    val detailState = remember(id) { viewModel.detailState(id) }
-    val state = detailState.collectAsStateWithLifecycle().value
+    val state = viewModel.uiState.collectAsStateWithLifecycle().value.details[id] ?: PageState.Loading
     var imageViewerState by remember { mutableStateOf<PreviewImageViewerState?>(null) }
     val loadingHint = rememberRandomLoadingHint()
     val isInspectionMode = LocalInspectionMode.current
     val imageLoader = rememberGetchuImageLoader()
     LaunchedEffect(id, isInspectionMode) {
-        if (!isInspectionMode) viewModel.getDetail(id)
+        if (!isInspectionMode) viewModel.onAction(GetchuPreviewAction.LoadDetail(id))
     }
 
     HanimeScaffold(
@@ -57,7 +56,7 @@ fun GetchuPreviewDetailScreen(
             isError = state.isFirstPageError,
             isEmpty = state.isFirstPageEmpty,
             errorMessage = (state as? PageState.Error)?.throwable?.pienization.toString(),
-            onRetry = { if (!isInspectionMode) viewModel.getDetail(id) },
+            onRetry = { if (!isInspectionMode) viewModel.onAction(GetchuPreviewAction.LoadDetail(id)) },
             modifier = Modifier.fillMaxSize(),
             loadingMessage = loadingHint
             ) {

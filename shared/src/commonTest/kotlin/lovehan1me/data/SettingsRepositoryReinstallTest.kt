@@ -1,5 +1,7 @@
 package lovehan1me.data
 
+import lovehan1me.core.domain.model.AccountSession
+import lovehan1me.site.SiteCatalog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import lovehan1me.core.domain.model.AppSettings
@@ -54,11 +56,11 @@ class SettingsRepositoryReinstallTest {
 
     @Test
     fun `可重复安装_第二次不抛且current立即切换`() {
-        SettingsRepository.install(FakeStore(AppSettings(isAlreadyLogin = false)))
-        assertEquals(false, SettingsRepository.current.isAlreadyLogin)
+        SettingsRepository.install(FakeStore(AppSettings()))
+        assertEquals(false, SettingsRepository.isAlreadyLogin)
 
-        SettingsRepository.install(FakeStore(AppSettings(isAlreadyLogin = true)))
-        assertEquals(true, SettingsRepository.current.isAlreadyLogin)
+        SettingsRepository.install(FakeStore(AppSettings(accountSessions = mapOf(SiteCatalog.HANIME_ACCOUNT_SCOPE to AccountSession(isLoggedIn = true)))))
+        assertEquals(true, SettingsRepository.isAlreadyLogin)
     }
 
     @Test
@@ -75,8 +77,8 @@ class SettingsRepositoryReinstallTest {
 
     @Test
     fun `派生流随换代重建_不残留上一份store`() {
-        val a = FakeStore(AppSettings(isAlreadyLogin = false))
-        val b = FakeStore(AppSettings(isAlreadyLogin = true))
+        val a = FakeStore(AppSettings())
+        val b = FakeStore(AppSettings(accountSessions = mapOf(SiteCatalog.HANIME_ACCOUNT_SCOPE to AccountSession(isLoggedIn = true))))
 
         SettingsRepository.install(a)
         // 先求值一次，把 a 的派生流钉进 lazy —— 旧实现正是卡在这里
@@ -88,12 +90,12 @@ class SettingsRepositoryReinstallTest {
 
     @Test
     fun `替换后旧store的写入不再影响派生流`() {
-        val a = FakeStore(AppSettings(isAlreadyLogin = false))
+        val a = FakeStore(AppSettings())
         SettingsRepository.install(a)
         assertEquals(false, SettingsRepository.loginStateFlow.value)
 
-        SettingsRepository.install(FakeStore(AppSettings(isAlreadyLogin = true)))
-        a.set(AppSettings(isAlreadyLogin = false))
+        SettingsRepository.install(FakeStore(AppSettings(accountSessions = mapOf(SiteCatalog.HANIME_ACCOUNT_SCOPE to AccountSession(isLoggedIn = true)))))
+        a.set(AppSettings())
 
         assertEquals(true, SettingsRepository.loginStateFlow.value, "旧代次的 store 仍在发射")
     }

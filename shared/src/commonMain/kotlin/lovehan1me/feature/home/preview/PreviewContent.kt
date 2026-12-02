@@ -83,6 +83,7 @@ fun PreviewContent(
     onEvent: (PreviewEvent) -> Unit,
     previewPagerState: PagerState,
     previewInfoList: List<HanimePreview.PreviewInfo>,
+    showGetchuSource: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val loadingHint = rememberRandomLoadingHint()
@@ -167,12 +168,14 @@ fun PreviewContent(
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item {
-                    PreviewSourceNoticeCard(
-                        onOpenWeb = { onEvent(PreviewEvent.OnOpenWebPreview) },
-                        onOpenGetchu = { onEvent(PreviewEvent.OnOpenGetchuPreview) },
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
-                    )
+                if (showGetchuSource) {
+                    item {
+                        PreviewSourceNoticeCard(
+                            onOpenWeb = { onEvent(PreviewEvent.OnOpenWebPreview) },
+                            onOpenGetchu = { onEvent(PreviewEvent.OnOpenGetchuPreview) },
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                        )
+                    }
                 }
 
                 item {

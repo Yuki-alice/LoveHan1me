@@ -21,12 +21,6 @@ data class AppUpdateCheckResult(
     val announcement: Announcement? = null,
 )
 
-sealed interface AppUpdateState {
-    data object Checking : AppUpdateState
-    data object NoUpdate : AppUpdateState
-    data class Available(val info: AppUpdateInfo) : AppUpdateState
-}
-
 @Serializable
 private data class AppUpdatePayload(
     val versionName: String? = null,

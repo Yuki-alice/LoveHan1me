@@ -32,30 +32,17 @@ import lovehan1me.app.main.ACTION_TOGGLE_PLAY
 import lovehan1me.app.main.MainActivityHost
 import lovehan1me.app.main.MainActivityShell
 import androidx.activity.ComponentActivity
-import lovehan1me.feature.home.homepage.HomePageViewModel
+import lovehan1me.feature.home.homepage.HomeAction
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 class MainActivity : BaseActivity(), MainActivityHost {
 
-    /**
-     * App 级 VM 必须从**进程级**单例取，不能用 `by viewModels()`。
-     *
-     * 热切换（`SiteSwitcher`）通过换 `ViewModelStoreOwner` 重建 App 级 VM，而
-     * `by viewModels()` 绑的是 ComponentActivity 自己的 store —— 它既不认识切换后的
-     * 新世代，也和 `App()` 内部 `LocalViewModelStoreOwner` 提供的那个不是同一个。
-     * 两边一旦分叉，`mainBackStack` 就会出现"Activity 读到的"与"UI 渲染的"不是同一个，
-     * 深层链接 / 返回键会莫名失效。
-     *
-     * 因此统一走 [AppViewModelStore.homePageViewModel]：`App()` 与这里解析到的是
-     * 同一个 owner、同一个 VM 实例。
-     */
-    val viewModel: HomePageViewModel get() = AppViewModelStore.homePageViewModel()
-
     override val componentActivity: ComponentActivity get() = this
 
+    // Android 的深链与 Compose 导航都读取当前站点代次的回退栈。
     override val mainBackStack: TopLevelBackStack<HanimeScreen>
-        get() = viewModel.mainBackStack
+        get() = AppViewModelStore.mainBackStack()
     private val pendingNavigationRequests = MutableSharedFlow<Intent>(
         replay = 1,
         extraBufferCapacity = 1,
@@ -171,7 +158,7 @@ class MainActivity : BaseActivity(), MainActivityHost {
     fun logoutWithRefresh() {
         lifecycleScope.launch {
             logout()
-            viewModel.getHomePage()
+            AppViewModelStore.homePageViewModel().onAction(HomeAction.Reload)
         }
     }
 

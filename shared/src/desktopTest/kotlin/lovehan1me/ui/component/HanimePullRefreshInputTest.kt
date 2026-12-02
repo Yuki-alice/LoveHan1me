@@ -103,12 +103,15 @@ class HanimePullRefreshInputTest {
     fun `触摸下拉仍然会触发刷新`() = runComposeUiTest {
         val inputSource = ActiveInputSourceState()
         var refreshes by mutableIntStateOf(0)
+        lateinit var pullState: PullToRefreshState
 
         setContent {
             CompositionLocalProvider(LocalActiveInputSource provides inputSource) {
+                pullState = rememberPullToRefreshState()
                 HanimePullRefreshBox(
                     isRefreshing = false,
                     onRefresh = { refreshes++ },
+                    state = pullState,
                     modifier = Modifier
                         .size(320.dp)
                         .trackActiveInputSource(inputSource)
@@ -126,13 +129,24 @@ class HanimePullRefreshInputTest {
         }
 
         onNodeWithTag("pull").performTouchInput {
+            swipe(start = center, end = center + Offset(0f, 35f), durationMillis = 300)
+        }
+        runOnIdle {
+            assertEquals(0, refreshes)
+            assertEquals(0f, pullState.distanceFraction)
+        }
+
+        onNodeWithTag("pull").performTouchInput {
             swipe(
                 start = topCenter + Offset(0f, 20f),
                 end = bottomCenter - Offset(0f, 20f),
                 durationMillis = 1_000,
             )
         }
-        runOnIdle { assertEquals(1, refreshes) }
+        runOnIdle {
+            assertEquals(1, refreshes)
+            assertEquals(0f, pullState.distanceFraction)
+        }
     }
 
     @Test

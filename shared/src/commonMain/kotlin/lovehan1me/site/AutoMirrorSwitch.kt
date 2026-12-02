@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import lovehan1me.core.constant.HanimeConstants
+import lovehan1me.core.domain.source.SiteId
 import lovehan1me.core.domain.model.AutoMirrorGuard
 import lovehan1me.core.platform.currentEpochMillis
 import lovehan1me.core.util.LogUtil
@@ -15,7 +15,7 @@ import lovehan1me.data.network.egress.hostOfUrl
  * 自动镜像切换编排器（B3-3b / B3-4，档 A「失效才切」）。
  *
  * ## 三处触发（都汇到这里，判定只有一份）
- * - **启动**：`HomePageViewModel.initializeHomePage`（后台并发，不阻塞首屏）；
+ * - **启动**：`HomePageViewModel`（后台并发，不阻塞首屏）；
  * - **换网**：`NetworkChangeReactions` 的异步钩子（`setNetworkChangeHandler`）；
  * - **请求失败**：`NetworkRepo.ioRequest` 传输层失败后调用（`notifyUi = false`，由那条链自己重试）。
  *
@@ -70,17 +70,22 @@ object AutoMirrorSwitch {
      */
     suspend fun run(
         probeOne: suspend (String) -> Long? = MirrorProbeClient::probe,
-        switchTo: suspend (String) -> Unit = SiteSwitcher::autoSwitchTo,
+        switchTo: (suspend (String) -> Unit)? = null,
         nowMs: Long = currentEpochMillis(),
         notifyUi: Boolean = true,
+        expectedSite: SiteId? = null,
     ): Result = mutex.withLock {
-        // 用户开了自定义镜像：尊重其显式入口，不自动切。
-        if (SettingsRepository.useCustomMirrorSite) return@withLock Result.NoCandidate
+        val settings = SettingsRepository.current
+        if (settings.useCustomMirrorSite) return@withLock Result.NoCandidate
 
-        val currentDomain = SettingsRepository.domainName
-        val currentHost = hostOfUrl(currentDomain)
-        val candidates = sameClassMirrors(currentDomain)
-        if (currentHost == null || candidates.isEmpty()) return@withLock Result.NoCandidate
+        val currentDomain = settings.domainName
+        val site = SiteCatalog.forDomain(currentDomain) ?: return@withLock Result.NoCandidate
+        if (expectedSite != null && site.id != expectedSite) return@withLock Result.NoCandidate
+
+        val currentHost = hostOfUrl(currentDomain) ?: return@withLock Result.NoCandidate
+        val candidates = site.baseUrls.map { SiteIdentity.toHostName(it) to it }
+            .filterNot { (host, _) -> host.equals(currentHost, ignoreCase = true) }
+        if (candidates.isEmpty()) return@withLock Result.NoCandidate
 
         // ① 先探当前域：可达即收工（档 A 的核心 —— 不因"别人更快"而换）。
         if (probeOne(currentHost) != null) return@withLock Result.Kept
@@ -104,27 +109,17 @@ object AutoMirrorSwitch {
             return@withLock Result.Skipped(best)
         }
 
-        switchTo(targetUrl)
+        val latest = SettingsRepository.current
+        if (latest.domainName != currentDomain || latest.useCustomMirrorSite) return@withLock Result.NoCandidate
+        if (switchTo != null) {
+            switchTo(targetUrl)
+        } else if (!SiteSwitcher.autoSwitchTo(targetUrl, expectedDomain = currentDomain)) {
+            return@withLock Result.NoCandidate
+        }
+
         LogUtil.i(TAG, "已自动切换镜像：$currentHost → $best")
         if (notifyUi) _switched.tryEmit(Unit)
         Result.Switched(currentHost, best)
-    }
-
-    /**
-     * 与 [currentDomain] **同类**的候选镜像（host to 目标域名 URL），排除当前域。
-     *
-     * 当前在 AV 站（javchu，唯一 AV 站）→ 无同类候选；
-     * 当前在番剧站 → [HanimeConstants.ANIME_URL] 去掉当前项。未识别的域名一律按"无候选"处理。
-     */
-    private fun sameClassMirrors(currentDomain: String): List<Pair<String, String>> {
-        if (SiteIdentity.isAvSite(currentDomain)) return emptyList()
-        if (!SiteIdentity.isAnimeSite(currentDomain)) return emptyList()
-
-        val currentHost = hostOfUrl(currentDomain)
-        return HanimeConstants.ANIME_URL.mapNotNull { url ->
-            val host = hostOfUrl(url) ?: return@mapNotNull null
-            if (host == currentHost) null else host to url
-        }
     }
 
     private const val TAG = "AutoMirrorSwitch"

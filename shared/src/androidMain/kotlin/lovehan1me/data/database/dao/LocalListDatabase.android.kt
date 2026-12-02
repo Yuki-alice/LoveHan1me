@@ -7,4 +7,4 @@ actual fun createLocalListDatabase(filePath: String): LocalListDatabase =
     Room.databaseBuilder<LocalListDatabase>(
         context = Han1meDatabaseContext.appContext,
         name = filePath,
-    ).build()
+    ).addMigrations(LOCAL_LIST_SOURCE_MIGRATION).build()

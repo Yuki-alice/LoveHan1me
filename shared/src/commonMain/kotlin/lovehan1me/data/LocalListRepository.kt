@@ -6,6 +6,10 @@ import lovehan1me.data.database.dao.LocalPlaylistRow
 import lovehan1me.data.database.entity.LocalListEntity
 import lovehan1me.data.database.entity.LocalListItemEntity
 import lovehan1me.core.domain.model.HanimeInfo
+import lovehan1me.core.domain.source.SiteId
+import lovehan1me.core.domain.source.VideoKey
+import lovehan1me.site.SiteIdentity
+import lovehan1me.site.legacyVideoSite
 import lovehan1me.core.domain.model.HanimeVideo
 import lovehan1me.core.domain.model.ListItemExport
 import lovehan1me.core.domain.model.ListsExport
@@ -26,48 +30,48 @@ object LocalListRepository {
 
     private val dao: LocalListDao = Han1meDatabases.localList.localListDao
 
-    fun observeWatchLater(): Flow<List<HanimeInfo>> =
-        dao.observeItems(WATCH_LATER_CODE).map { rows -> rows.map { it.toHanimeInfo() } }
+    fun observeWatchLater(siteId: SiteId = SiteIdentity.currentVideoSite.id): Flow<List<HanimeInfo>> =
+        dao.observeItems(WATCH_LATER_CODE, siteId.value).map { rows -> rows.map { it.toHanimeInfo() } }
 
-    fun observeFavorites(): Flow<List<HanimeInfo>> =
-        dao.observeItems(FAVORITE_CODE).map { rows -> rows.map { it.toHanimeInfo() } }
+    fun observeFavorites(siteId: SiteId = SiteIdentity.currentVideoSite.id): Flow<List<HanimeInfo>> =
+        dao.observeItems(FAVORITE_CODE, siteId.value).map { rows -> rows.map { it.toHanimeInfo() } }
 
-    fun observePlaylistItems(listCode: String): Flow<List<HanimeInfo>> =
-        dao.observeItems(listCode).map { rows -> rows.map { it.toHanimeInfo() } }
+    fun observePlaylistItems(listCode: String, siteId: SiteId = SiteIdentity.currentVideoSite.id): Flow<List<HanimeInfo>> =
+        dao.observeItems(listCode, siteId.value).map { rows -> rows.map { it.toHanimeInfo() } }
 
-    fun observePlaylists(): Flow<List<Playlists.Playlist>> =
-        dao.observePlaylists().map { rows -> rows.map { it.toPlaylist() } }
+    fun observePlaylists(siteId: SiteId = SiteIdentity.currentVideoSite.id): Flow<List<Playlists.Playlist>> =
+        dao.observePlaylists(siteId.value).map { rows -> rows.map { it.toPlaylist() } }
 
-    fun observeIsFavorite(videoCode: String): Flow<Boolean> =
-        dao.observeIsFavorite(videoCode)
+    fun observeIsFavorite(key: VideoKey): Flow<Boolean> =
+        dao.observeIsFavorite(key.videoId, key.siteId.value)
 
-    fun observeIsWatchLater(videoCode: String): Flow<Boolean> =
-        dao.observeIsWatchLater(videoCode)
+    fun observeIsWatchLater(key: VideoKey): Flow<Boolean> =
+        dao.observeIsWatchLater(key.videoId, key.siteId.value)
 
-    fun observeListCodes(videoCode: String): Flow<List<String>> =
-        dao.observeListCodes(videoCode)
+    fun observeListCodes(key: VideoKey): Flow<List<String>> =
+        dao.observeListCodes(key.videoId, key.siteId.value)
 
-    suspend fun isFavorite(videoCode: String): Boolean =
-        dao.findItem(FAVORITE_CODE, videoCode) != null
+    suspend fun isFavorite(key: VideoKey): Boolean =
+        dao.findItem(FAVORITE_CODE, key.videoId, key.siteId.value) != null
 
-    suspend fun isWatchLater(videoCode: String): Boolean =
-        dao.findItem(WATCH_LATER_CODE, videoCode) != null
+    suspend fun isWatchLater(key: VideoKey): Boolean =
+        dao.findItem(WATCH_LATER_CODE, key.videoId, key.siteId.value) != null
 
-    suspend fun setFavorite(videoCode: String, video: HanimeVideo, add: Boolean) =
-        setItem(FAVORITE_CODE, videoCode, video, add)
+    suspend fun setFavorite(key: VideoKey, video: HanimeVideo, add: Boolean) =
+        setItem(FAVORITE_CODE, key, video, add)
 
-    suspend fun setWatchLater(videoCode: String, video: HanimeVideo, add: Boolean) =
-        setItem(WATCH_LATER_CODE, videoCode, video, add)
+    suspend fun setWatchLater(key: VideoKey, video: HanimeVideo, add: Boolean) =
+        setItem(WATCH_LATER_CODE, key, video, add)
 
     suspend fun setPlaylistContains(
         listCode: String,
-        videoCode: String,
+        key: VideoKey,
         video: HanimeVideo,
         add: Boolean,
-    ) = setItem(listCode, videoCode, video, add)
+    ) = setItem(listCode, key, video, add)
 
-    suspend fun removeItem(listCode: String, videoCode: String) =
-        dao.deleteItem(listCode, videoCode)
+    suspend fun removeItem(listCode: String, key: VideoKey) =
+        dao.deleteItem(listCode, key.videoId, key.siteId.value)
 
     suspend fun createPlaylist(title: String, desc: String): Playlists.Playlist {
         val now = currentEpochMillis()
@@ -107,8 +111,8 @@ object LocalListRepository {
     suspend fun getPlaylistsOnce(): List<Playlists.Playlist> =
         dao.getPlaylistsOnce().map { it.toPlaylist() }
 
-    suspend fun getPlaylistItemsOnce(listCode: String): List<HanimeInfo> =
-        dao.getItems(listCode).map { it.toHanimeInfo() }
+    suspend fun getPlaylistItemsOnce(listCode: String, siteId: SiteId = SiteIdentity.currentVideoSite.id): List<HanimeInfo> =
+        dao.getItems(listCode, siteId.value).map { it.toHanimeInfo() }
 
     suspend fun exportLocalLists(): ListsExport =
         assembleListsExport(dao.getAllItems(), dao.getPlaylistsOnce())
@@ -141,14 +145,14 @@ object LocalListRepository {
 
     private suspend fun setItem(
         listCode: String,
-        videoCode: String,
+        key: VideoKey,
         video: HanimeVideo,
         add: Boolean,
     ) {
         if (add) {
-            dao.upsertItem(video.toLocalListItem(listCode, videoCode))
+            dao.upsertItem(video.toLocalListItem(listCode, key))
         } else {
-            dao.deleteItem(listCode, videoCode)
+            dao.deleteItem(listCode, key.videoId, key.siteId.value)
         }
     }
 
@@ -170,11 +174,12 @@ object LocalListRepository {
 
     private fun HanimeVideo.toLocalListItem(
         listCode: String,
-        videoCode: String,
+        key: VideoKey,
     ): LocalListItemEntity =
         LocalListItemEntity(
             listCode = listCode,
-            videoCode = videoCode,
+            videoCode = key.videoId,
+            siteId = key.siteId.value,
             title = title,
             coverUrl = coverUrl,
             duration = null,
@@ -210,6 +215,7 @@ object LocalListRepository {
             reviews = reviews,
             currentArtist = currentArtist,
             addedAt = if (addedAt > 0) addedAt else fallbackAddedAt,
+            siteId = siteId?.takeIf(String::isNotBlank) ?: legacyVideoSite(coverUrl).value,
         )
 }
 
@@ -254,4 +260,5 @@ internal fun LocalListItemEntity.toExport(): ListItemExport =
         reviews = reviews,
         currentArtist = currentArtist,
         addedAt = addedAt,
+        siteId = siteId,
     )

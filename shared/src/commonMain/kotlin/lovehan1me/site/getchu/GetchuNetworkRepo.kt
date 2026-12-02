@@ -9,6 +9,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -42,7 +43,9 @@ object GetchuNetworkRepo {
             } else {
                 response.getchuString().let(GetchuParser::getchuSeriesItems).orEmpty()
             }
-        } catch (_: Throwable) {
+        } catch (canceled: CancellationException) {
+            throw canceled
+        } catch (_: Exception) {
             emptyList()
         }
         LogUtil.d(

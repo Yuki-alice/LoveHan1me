@@ -5,7 +5,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import lovehan1me.core.platform.openBackupSink
 import lovehan1me.core.platform.openBackupSource
-import lovehan1me.core.platform.rebuildSystemProxy
+import lovehan1me.core.domain.model.VideoSiteMirror
+import lovehan1me.site.SiteSwitcher
+import lovehan1me.site.selectVideoSite
 import lovehan1me.data.SettingsRepository
 import okio.buffer
 
@@ -131,6 +133,7 @@ object NetworkConfigManager {
         val useCustomMirrorSite: Boolean = false,
         val customMirrorSite: String = "",
         val appendCustomMirrorPath: Boolean = true,
+        val inactiveVideoSiteMirrors: Map<String, VideoSiteMirror>? = null,
         val useBuiltInHosts: Boolean = false,
         val autoBuiltInHosts: Boolean = true,
         val customHostsData: String = "",
@@ -167,6 +170,7 @@ object NetworkConfigManager {
             useCustomMirrorSite = s.useCustomMirrorSite,
             customMirrorSite = s.customMirrorSite,
             appendCustomMirrorPath = s.appendCustomMirrorPath,
+            inactiveVideoSiteMirrors = s.inactiveVideoSiteMirrors,
             useBuiltInHosts = s.useBuiltInHosts,
             autoBuiltInHosts = s.autoBuiltInHosts,
             customHostsData = s.customHostsData,
@@ -241,14 +245,16 @@ object NetworkConfigManager {
      * `domainName` / `selectedBaseUrl` 为空时保留当前值 —— 一个手改坏了这两个字段的配置
      * 不该把站点导航指向空串（那是"导入即砖"）。其余字段按导出值原样落地，忠实复现。
      */
-    private suspend fun applyConfig(config: NetworkConfig) {
+    private suspend fun applyConfig(config: NetworkConfig) = SiteSwitcher.applyExternalSettings {
         SettingsRepository.update { current ->
-            current.copy(
-                domainName = config.domainName.ifBlank { current.domainName },
+            val selected = selectVideoSite(
+                current,
+                domain = config.domainName.ifBlank { current.domainName },
+                mirror = VideoSiteMirror(config.useCustomMirrorSite, config.customMirrorSite, config.appendCustomMirrorPath),
+            )
+            selected.copy(
                 selectedBaseUrl = config.selectedBaseUrl.ifBlank { current.selectedBaseUrl },
-                useCustomMirrorSite = config.useCustomMirrorSite,
-                customMirrorSite = config.customMirrorSite,
-                appendCustomMirrorPath = config.appendCustomMirrorPath,
+                inactiveVideoSiteMirrors = config.inactiveVideoSiteMirrors ?: selected.inactiveVideoSiteMirrors,
                 useBuiltInHosts = config.useBuiltInHosts,
                 autoBuiltInHosts = config.autoBuiltInHosts,
                 customHostsData = config.customHostsData,
@@ -264,7 +270,5 @@ object NetworkConfigManager {
                 proxyPort = config.proxyPort,
             )
         }
-        // 出口现实变了：复位跨平台熔断健康度与平台传输层状态（同 BackupManager 恢复后的语义）。
-        rebuildSystemProxy()
     }
 }

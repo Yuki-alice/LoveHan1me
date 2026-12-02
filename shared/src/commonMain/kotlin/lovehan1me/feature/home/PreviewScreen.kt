@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun PreviewScreen(
     onBack: () -> Unit,
-    onNavigateToGetchuPreview: () -> Unit,
+    onNavigateToGetchuPreview: (() -> Unit)?,
     onNavigateToPreviewComment: (String, String) -> Unit,
     onNavigateToVideo: (String) -> Unit,
     previewViewModel: PreviewViewModel,
@@ -206,7 +206,7 @@ fun PreviewScreen(
             }
             PreviewEvent.OnDismissImageViewer -> { imageViewerState = null }
             is PreviewEvent.OnOpenVideo -> event.videoCode?.let(onNavigateToVideo)
-            PreviewEvent.OnOpenGetchuPreview -> onNavigateToGetchuPreview()
+            PreviewEvent.OnOpenGetchuPreview -> onNavigateToGetchuPreview?.invoke()
             PreviewEvent.OnOpenWebPreview -> uriHandler.openUri(
                 "https://www.getchu.com/"
             )
@@ -260,5 +260,6 @@ fun PreviewScreen(
         onEvent = handleEvent,
         previewPagerState = previewPagerState,
         previewInfoList = previewInfoList,
+        showGetchuSource = onNavigateToGetchuPreview != null,
     )
 }

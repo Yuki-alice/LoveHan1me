@@ -1,5 +1,6 @@
 package lovehan1me.core.platform
 
+import lovehan1me.core.domain.source.VideoKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -15,8 +16,8 @@ import lovehan1me.data.database.dao.Han1meDatabases
 internal actual fun videoCacheStore(): VideoCacheStore = DesktopVideoCacheStore
 
 private object DesktopVideoCacheStore : VideoCacheStore {
-    override fun load(videoCode: String): Flow<HanimeVideo?> = flow {
-        val entity = DatabaseRepo.HanimeDownload.find(videoCode)
+    override fun load(key: VideoKey): Flow<HanimeVideo?> = flow {
+        val entity = DatabaseRepo.HanimeDownload.find(key)
         val file = entity?.let {
             DesktopDownloadWorkController.resolveVideoFile(it.videoUri, it.quality, it.title)
         }

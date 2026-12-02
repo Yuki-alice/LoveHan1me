@@ -1,5 +1,6 @@
 package lovehan1me.core.domain.model
 
+import kotlinx.serialization.Serializable
 import lovehan1me.video.contract.VideoEnhancementLevels
 
 /**
@@ -182,14 +183,12 @@ data class AppSettings(
     val hapticFeedbackEnabled: Boolean = false,
     val navBarStyle: NavBarStyle = NavBarStyle.Standard,
     val usageNoticeAccepted: Boolean = false,
-    val isAlreadyLogin: Boolean = false,
+    val accountSessions: Map<String, AccountSession> = emptyMap(),
     val localListNoticeDismissed: Boolean = false,
-    val savedUserId: String = "",
-    val loginCookie: String = "",
     /**
      * Cloudflare `cf_clearance` 按域存档：host（小写）→ Cookie 头。
      *
-     * 为什么不是"一条 cookie + 一个 host"：Hanime1 有四个可切域名外加用户自定义镜像，
+     * 为什么不是"一条 cookie + 一个 host"：Hanime1 与 javchu 支持多个域名及自定义镜像，
      * 而 clearance 是**按 zone 签发**的。单行存储下"在 B 域验证成功"会把 A 域那条还能用的
      * 凭据直接顶掉，用户看到的就是"切个镜像又弹一次验证窗、验完回来又弹"。
      */
@@ -199,6 +198,7 @@ data class AppSettings(
     val useCustomMirrorSite: Boolean = false,
     val customMirrorSite: String = "",
     val appendCustomMirrorPath: Boolean = true,
+    val inactiveVideoSiteMirrors: Map<String, VideoSiteMirror> = emptyMap(),
     val useBuiltInHosts: Boolean = false,
     /**
      * 自动档（默认开）：Hanime 系域名**优先**走内置/自定义 IP，但先做一次连通性
@@ -494,3 +494,10 @@ fun Map<String, String>.cfCookieKeyFor(host: String): String? {
 /** 取 [this] 里能给 [host] 用的 CF clearance（见 [cfCookieKeyFor]）。 */
 fun Map<String, String>.cfCookieFor(host: String): String? =
     cfCookieKeyFor(host)?.let { this[it] }
+
+@Serializable
+data class VideoSiteMirror(
+    val useCustomMirrorSite: Boolean = false,
+    val customMirrorSite: String = "",
+    val appendCustomMirrorPath: Boolean = true,
+)

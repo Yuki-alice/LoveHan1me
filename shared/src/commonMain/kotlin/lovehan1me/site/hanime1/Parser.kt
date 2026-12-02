@@ -2,10 +2,8 @@ package lovehan1me.site.hanime1
 
 import lovehan1me.core.util.LogUtil
 import lovehan1me.core.constant.EMPTY_STRING
-import lovehan1me.core.constant.HanimeConstants.HANIME_URL
 import lovehan1me.site.hanime1.HanimeResolution
 import lovehan1me.core.constant.LOCAL_DATE_FORMAT
-import lovehan1me.data.SettingsRepository
 import lovehan1me.data.SettingsRepository.isAlreadyLogin
 import lovehan1me.site.SiteIdentity
 import lovehan1me.core.domain.exception.LoginStateExpiredException
@@ -155,8 +153,11 @@ object Parser {
         return byKey
     }
 
-    suspend fun homePageVer2(body: String): WebsiteState<HomePage> {
-        val isAVSite = SiteIdentity.isAvSite
+    suspend fun homePageVer2(
+        body: String,
+        isAVSite: Boolean = SiteIdentity.isAvSite,
+        loggedIn: Boolean = isAlreadyLogin,
+    ): WebsiteState<HomePage> {
         val parseBody = Ksoup.parse(body).body()
         val csrfToken = parseBody.selectFirst("input[name=_token]")?.attr("value") // csrf token
         val homePageParse = parseBody.select("div[id=home-rows-wrapper] > div")
@@ -167,7 +168,7 @@ object Parser {
         val username: String? = userInfo?.getElementById("user-modal-name")?.text()
         val userHomePageLink = parseBody.getElementById("user-modal-trigger")?.attr("href")?:""
 
-        if (isAlreadyLogin && isLoginStateExpired(userHomePageLink, username)) {
+        if (loggedIn && isLoginStateExpired(userHomePageLink, username)) {
             return WebsiteState.Error(LoginStateExpiredException(getString(Res.string.login_state_expired)))
         }
 
