@@ -10,7 +10,7 @@ plugins {
     alias(libs.plugins.org.jetbrains.kotlin.plugin.parcelize) apply false
     alias(libs.plugins.com.google.devtools.ksp) apply false
     alias(libs.plugins.androidx.room) apply false
-    id("com.mikepenz.aboutlibraries.plugin") version "15.0.4" apply false
+    alias(libs.plugins.aboutlibraries) apply false
 }
 
 // materialkolor 5.0.1 的 iOS 产物把 ajalt/colormath 声明成了 jitpack 坐标

@@ -210,6 +210,7 @@ kotlin {
         // 依赖要显式声明：commonMain 用的是 implementation，不传递给 test 源集。
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.coroutines.test)
             // 字节流 / 夹具读写走 okio（与 commonMain 的备份 I/O 同一套，不用 java.io）
             implementation(libs.okio)
             // GIF 录制等用例用到 runBlocking
@@ -243,15 +244,15 @@ kotlin {
                 // Skia 原生库：decodeAvatarSource 走 skia Image，JVM 测试里
                 // 没有 desktopApp 注入的 skiko-awt-runtime 就会
                 // ExceptionInInitializerError（本地库未加载）。
-                // 版本必须与 compose 带来的 skiko 对齐（0.150.1）。
+                // 版本与 Compose 的 Skiko 运行时对齐。
                 // 原生库按 OS 分发：CI 跑 Windows（见 ci.yml 注释），本地 Mac
                 // 此前是靠 sonner-desktop 顺带把 macos-arm64 抬进来——
                 // sonner 已删（Toast 走官方 M3），各 OS 在此显式声明，
                 // 不用的 OS 的包只是躺在 classpath 里，不会被加载。
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-windows-x64:0.150.1")
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-macos-arm64:0.150.1")
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-macos-x64:0.150.1")
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-linux-x64:0.150.1")
+                runtimeOnly(libs.skiko.runtime.windows.x64)
+                runtimeOnly(libs.skiko.runtime.macos.arm64)
+                runtimeOnly(libs.skiko.runtime.macos.x64)
+                runtimeOnly(libs.skiko.runtime.linux.x64)
             }
         }
     }

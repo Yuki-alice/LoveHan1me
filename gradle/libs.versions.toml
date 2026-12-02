@@ -1,73 +1,73 @@
 [versions]
 # Plugins
-aboutlibraries = "15.2.0"
-androidGradle = "9.2.1"
-coilCompose = "3.4.0"
+aboutlibraries = "15.3.0"
+androidGradle = "9.3.1"
 coreSplashscreen = "1.2.0"
 documentFile = "1.1.0"
-kotlin = "2.4.10"
-serializationPlugin = "2.4.10"
+kotlin = "2.4.21"
 # ⚠️ KSP 必须跟着 Kotlin 大版本走：Native target 上 KSP 的
 # `kspKotlinIosSimulatorArm64` 会因 processor classpath 判空而被整体 SKIPPED
 # （KspAATask 的 onlyIf 是 `!incomingProcessors.isEmpty`），
 # 表现为 Room 的 XxxConstructor 在 iosMain 缺 actual、编译直接失败。
 # 2.3.2 + Kotlin 2.4.10 会踩到；2.3.12 起正常，**升 Kotlin 时同步升 KSP**。
-ksp = "2.3.12"
-okio = "3.18.1"
+ksp = "2.3.14"
+okio = "3.18.2"
 # Dependencies
-coreKtx = "1.19.0"
-appcompat = "1.7.1"
+coreKtx = "1.19.1"
+appcompat = "1.8.0"
 # 验证窗（CF 人机验证）的 WebView 出站覆盖：ProxyController 自 1.1.0 起，
 # 只吃 toml 里这一个坐标，别在模块里另写版本号。
 webkit = "1.17.1"
 coroutinesAndroid = "1.11.0"
 activity = "1.13.0"
-fragment = "1.8.9"
+fragment = "1.9.0"
 lifecycleViewModelKtx = "2.11.0"
 lifecycleRuntimeKtx = "2.11.0"
 lifecycleLiveDataKtx = "2.11.0"
-roomRuntime = "2.8.4"
-roomCompiler = "2.8.4"
-navigation3 = "1.1.5"
-workRuntimeKtx = "2.11.2"
-datastorePreferences = "1.2.1"
+roomRuntime = "2.8.5"
+roomCompiler = "2.8.5"
+navigation3 = "1.2.0"
+workRuntimeKtx = "2.12.0"
+datastorePreferences = "1.3.0"
 datetime = "0.8.0"
-serialization = "1.11.0"
+serialization = "1.13.0"
 jsoup = "1.23.1"
 retrofit = "3.0.0"
 converterSerialization = "1.0.0"
 coil = "2.7.0"
-okhttp = "5.3.2"
+okhttp = "5.5.1"
 testJunit = "1.3.0"
 testRunner = "1.7.0"
 guava = "33.6.0-android"
-exoplayer = "1.10.1"
+exoplayer = "1.11.1"
 desugarJdkLibs = "2.1.5"
-composeBom = "2026.06.01"
-compose-material3 = "1.5.0-alpha25"
+composeBom = "2026.09.00"
+compose-material3 = "1.5.0-beta02"
 # 真三端现场色算（对齐 animeko）：KMP 原生，5.0.1 支持 Kotlin 2.4 + Material 3 Expressive(SPEC_2025)
 materialkolor = "5.0.1"
 
 # ---- Kotlin Multiplatform / Compose Multiplatform ----
-# 版本对齐约束：CMP 与 Kotlin 强绑定，Kotlin 2.4.10 <-> CMP 1.12.0
-composeMultiplatform = "1.12.0"
-# JetBrains 的 material3 移植未跟随主版本（CMP 1.12.0 插件内置即为 1.9.0，见 ComposePlugin$Dependencies）
+# Compose Compiler 插件跟随 Kotlin；CMP 和 Skiko 按 Compose 发布物对齐。
+composeMultiplatform = "1.12.2"
+skiko = "0.150.2"
+# JetBrains 的 Material 3 单独发布；CMP 1.12.2 对应 1.12.0-alpha03。
 composeMultiplatformMaterial3 = "1.12.0-alpha03"
 # JetBrains 维护的 AndroidX 跨平台移植（导航 / 生命周期）
-jetbrainsNavigation3 = "1.1.1"
+jetbrainsNavigation3 = "1.2.0"
 jetbrainsLifecycle = "2.11.0"
 # 数据与网络
-ktor = "3.5.2"
+ktor = "3.6.2"
+kotlinxIo = "0.9.3"
 sqliteBundled = "2.7.0"
-# Coil 3.4.0 内置的 skiko 与 CMP 1.12 不对齐，共享模块单独用新版本；:app 对齐时机见规划文档 P6
-coil3Kmp = "3.6.1"
+# 所有 Coil 3 构件使用同一发行版本。
+coil3Kmp = "3.6.3"
 
 # P4：ksoup 坐标切换（原 com.mohamedrejeb.ksoup:ksoup-html 仅 SAX、无 DOM/select；
 # 具 jsoup 兼容 API 的坐标是 Fleeksoft 系，P3a 桌面实跑验证过）
 fleeksoft-ksoup = "0.2.6"
 # M3：桌面 mpv 引擎（animeko 同款；engine + Skia 渲染 + 各 OS native 一体，
 # 仅 desktopMain 依赖，不碰 android/ios）
-mediamp = "0.5.0"
+mediamp = "0.5.3"
 
 [libraries]
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
@@ -77,14 +77,15 @@ kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", v
 
 # KMP 共享层用的协程核心（:app 目前用的是 coroutines-android）
 coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutinesAndroid" }
+coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutinesAndroid" }
 # Android
 aboutlibraries-core = { module = "com.mikepenz:aboutlibraries-core", version.ref = "aboutlibraries" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "coreSplashscreen" }
 androidx-documentfile = { module = "androidx.documentfile:documentfile", version.ref = "documentFile" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
-coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coilCompose" }
-coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coilCompose" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil3Kmp" }
+coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil3Kmp" }
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
@@ -152,8 +153,7 @@ androidx-ui = { group = "androidx.compose.ui", name = "ui" }
 # 导航 3：JetBrains 移植版 navigation3-ui 提供全平台 NavDisplay；
 # runtime 为 Google 原版且本身已是 KMP，需显式声明以在 commonMain 中拿到 NavKey / SavedStateConfiguration
 jetbrains-navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "jetbrainsNavigation3" }
-# 注意：与 :app 使用的 androidx-navigation3-runtime(1.1.5) 区分开，
-# 这里必须跟 JetBrains nav3-ui 1.1.1 的 POM 声明对齐，否则 ABI 不匹配
+# Runtime 跟随 JetBrains navigation3-ui 的依赖版本。
 navigation3-runtime-cmp = { module = "androidx.navigation3:navigation3-runtime", version.ref = "jetbrainsNavigation3" }
 jetbrains-lifecycle-viewmodel-navigation3 = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "jetbrainsLifecycle" }
 jetbrains-lifecycle-viewmodel-compose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "jetbrainsLifecycle" }
@@ -172,6 +172,10 @@ cmp-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultipl
 # 只为桌面源集声明：本仓的输入类回归（下拉刷新的指针类型门控）必须真发指针事件才验得出来，
 # 靠 ImageComposeScene 只能验渲染，验不了"这次拖动有没有被当成下拉"。
 cmp-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "composeMultiplatform" }
+skiko-runtime-windows-x64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-windows-x64", version.ref = "skiko" }
+skiko-runtime-macos-arm64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-macos-arm64", version.ref = "skiko" }
+skiko-runtime-macos-x64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-macos-x64", version.ref = "skiko" }
+skiko-runtime-linux-x64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-linux-x64", version.ref = "skiko" }
 # @Preview 注解：CMP 平台必须用 JetBrains 坐标——androidx 的 ui-tooling-preview 只有
 # Android 变体，放 commonMain 会报 KMP Dependencies Resolution Failure（desktop/iOS 解析不到）
 cmp-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
@@ -184,6 +188,7 @@ ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
+kotlinx-io-core = { module = "org.jetbrains.kotlinx:kotlinx-io-core", version.ref = "kotlinxIo" }
 
 # 解析：ksoup 取代 jsoup（P4 起用 Fleeksoft 坐标，见 versions.fleeksoft-ksoup）
 ksoup = { group = "com.fleeksoft.ksoup", name = "ksoup", version.ref = "fleeksoft-ksoup" }
@@ -195,10 +200,9 @@ sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sql
 # 图片：Coil 3 本就多平台，网络层换用 ktor3 实现
 coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil3Kmp" }
 coil-compose-core = { module = "io.coil-kt.coil3:coil-compose-core", version.ref = "coil3Kmp" }
-# desktopApp 单例注册用完整构件（含默认 imageLoader），版本与 core 同源 coil3Kmp，
-# 勿用上方的 coil-compose（那是 :app 的 3.4.0，混版本会炸）。
+# desktopApp 单例注册用完整构件（含默认 imageLoader）。
 coil-compose-full = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil3Kmp" }
-# P6d-2：getchu 特化加载器走 OkHttp（jvmMain 专用，与 core 同版本 3.6.1）
+# P6d-2：getchu 特化加载器走 OkHttp（jvmMain 专用）。
 coil-network-okhttp-kmp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil3Kmp" }
 
 # M3：桌面 mpv 引擎（含 Skia 渲染面 + 各 OS native；仅 desktopMain 用）
@@ -229,8 +233,9 @@ android-jetpack = [
 
 [plugins]
 com-android-application = { id = "com.android.application", version.ref = "androidGradle" }
+aboutlibraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "aboutlibraries" }
 com-google-devtools-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
-org-jetbrains-kotlin-plugin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "serializationPlugin" }
+org-jetbrains-kotlin-plugin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 org-jetbrains-kotlin-plugin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 
