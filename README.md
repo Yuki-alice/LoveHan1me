@@ -40,8 +40,8 @@ LoveHan1me 是一个使用 Kotlin Multiplatform 从零重写的跨平台客户�
 
 ### 网络与反封锁
 
-- 内建 ECH 网关（Go 实现，三端各带原生库）隐藏 SNI；DoH、HTTP / SOCKS 代理、自定义镜像站与 hosts
-- Cloudflare 人机验证处理（内置验证窗 + 手动 Cookie 兜底），按可用性自动降级
+- 内建 ECH 网关隐藏 SNI（桌面端使用 Rust，Android 和 iOS 使用 Go）；DoH、HTTP / SOCKS 代理、自定义镜像站与 hosts
+- Cloudflare 人机验证处理。桌面使用 Rust/Wry 独立验证窗口
 
 ### 界面与个性化
 
@@ -64,7 +64,9 @@ LoveHan1me 是一个使用 Kotlin Multiplatform 从零重写的跨平台客户�
 cd iosApp && xcodegen generate && open iosApp.xcodeproj     # iOS
 ```
 
-需 JDK 21 与 Android SDK Platform 37；iOS 需 macOS + Xcode。日常开发用 `:app:assembleDebug`、`:desktopApp:run`。
+Android 需要 JDK 21 与 Android SDK Platform 37，iOS 需要 macOS 和 Xcode。日常开发用 `:app:assembleDebug` 和 `:desktopApp:run`。
+
+桌面运行与打包会用 Cargo 构建同平台的 Rust ECH 网关和 Wry 验证助手。可用 `-PdesktopCargo=/path/to/cargo` 指定 Cargo，原有的 `-PsiteVerificationCargo` 仍可用。macOS 使用 WKWebView，Windows 需要 WebView2，Linux 构建需要 GTK 3 与 WebKitGTK 4.1 开发包。桌面遇到 Cloudflare 挑战时，用户可在独立窗口完成站点验证并继续浏览。验证会话随窗口关闭而结束。
 
 ## 🧰 技术总览
 
@@ -75,7 +77,18 @@ cd iosApp && xcodegen generate && open iosApp.xcodeproj     # iOS
 - 自研弹幕引擎，轨道分配、重叠规避与帧平滑渲染三端一致；
 - 网络层为模块化出站策略：内建 ECH 网关、DoH、多级代理与 Cloudflare 挑战处理，按可用性自动降级；
 - Room KMP 持久化 + DataStore 偏好存储，支持整机备份导入导出；
-- 模块按契约 / 引擎 / UI / 渲染面四层切分，分层约束由测试机械化守护。
+- 视频模块按契约、引擎、UI 和渲染面分层。
+- 首页、发现搜索和 Getchu 预览采用 Clean Architecture + UDF + MVVM。界面收集 ViewModel 的状态，通过 Action 发起操作。应用层负责装配，领域层定义用例和数据源能力，站点适配器负责请求、缓存和解析。
+- Hanime1 和 javchu 是两个独立的视频来源，各自提供首页、搜索和影片详情。三个 Hanime1 域名属于同一来源，自定义镜像按来源保存。Getchu 提供发售预览和详情，入口位于 Hanime1 的新番预告页。
+
+### 数据源扩展
+
+- `core/domain/source/` 定义来源 ID 和首页、搜索、影片详情、发售预览等能力。
+- `site/hanime1/`、`site/javchu/` 和 `site/getchu/` 提供各站点的适配器。Hanime1 和 javchu 通过 `site/shared/` 复用 HTML 协议实现，并分别配置首页布局和搜索分类。
+- 新增视频站点时，在 `SiteCatalog` 声明域名和可选的发售预览来源，在 `AppFeatureFactory` 注册实现当前视频入口所需能力的适配器。需要共享账号的站点可以声明同一个账号分组。
+
+- Hanime1 和 javchu 共用账号会话。观看历史、稍后再看、收藏与下载按当前视频来源显示。清单和下载分组作为归档容器可跨来源使用，容器内的视频按来源区分。
+- 升级或导入旧备份时，优先用记录里保存的站点 URL 判断归属。只有裸视频 ID 或通用 CDN 地址的旧记录归到 Hanime1。已有下载保留原文件位置，新增下载按来源和视频 ID 建立独立目录。
 
 ## ❓ FAQ
 
@@ -105,8 +118,9 @@ cd iosApp && xcodegen generate && open iosApp.xcodeproj     # iOS
 
 ## 📄 许可证
 
-- 本项目作为包含 AGPLv3 派生代码的整体，按 **GNU AGPLv3** 发布。之所以是 AGPLv3 而非 GPLv3：仓库包含移植自 [animeko](https://github.com/open-ani/animeko) 的源码，AGPLv3 第 13 条附加条款适用。
-- 项目包含移植自 [animeko](https://github.com/open-ani/animeko)（AGPLv3）的播放器 UI 层代码、[Anime4K](https://github.com/bloc97/Anime4K)（MIT）的着色器资源，以及 [Han1meViewer](https://github.com/daisukiKaffuChino/Han1meViewer)（GPLv3）的客户端实现来源。完整的上游归属、继承自上游的归属声明与许可条款见 [NOTICE](NOTICE)。
+- 本项目按 **GNU GPLv3** 发布，完整许可见 [LICENSE](LICENSE)。客户端实现部分源自 [Han1meViewer](https://github.com/daisukiKaffuChino/Han1meViewer)（GPLv3）。
+- 项目包含 [Anime4K](https://github.com/bloc97/Anime4K)（MIT）的着色器资源，以及源自 Yenaly 版 Han1meViewer 的 Apache-2.0 历史片段（[LICENSE-APACHE](LICENSE-APACHE)）。
+- 早期版本（≤ v0.0.1）包含移植自 [animeko](https://github.com/open-ani/animeko)（AGPLv3）的播放器 UI 与着色器代码，该部分已移除并由本项目重写，当前代码树不含 AGPLv3 源码。完整归属与历史说明见 [NOTICE](NOTICE)。
 - 第三方依赖的许可信息可在应用内「开源许可」页面查看。
 
 ## 🤝 贡献说明

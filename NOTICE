@@ -1,31 +1,28 @@
 LoveHan1me Attribution Notice
 =============================
 
-LoveHan1me is distributed under the GNU Affero General Public License,
-version 3 (AGPLv3). See LICENSE for the full license text.
+LoveHan1me is distributed under the GNU General Public License, version 3
+(GPLv3). See LICENSE for the full license text.
 
 License texts bundled with this repository:
 
-    LICENSE          GNU Affero General Public License v3 — the license of this
+    LICENSE          GNU General Public License v3 — the license of this
                      project as a combined work.
-    LICENSE-GPL      GNU General Public License v3 — reproduced for the
-                     GPLv3-derived portions (see the Han1meViewer and MomoQR
-                     sections below), whose terms remain governed by GPLv3
-                     under AGPLv3 section 13.
     LICENSE-APACHE   Apache License 2.0 — reproduced for the Apache-2.0-derived
                      portions (see the Yenaly attribution below).
 
-The license is AGPLv3 rather than GPLv3 because this repository contains
-source code ported from open-ani/animeko, which is AGPLv3 (see the animeko
-section below). The additional terms of AGPLv3 section 13 apply: users who
-interact with the software remotely over a computer network must be offered
-the corresponding source.
+The project is licensed under GPLv3 because portions of the client
+implementation derive from Han1meViewer, which is GPLv3. Earlier revisions also
+contained source code ported from animeko (AGPLv3); that code has been removed
+and replaced with implementations written for this project, so no
+AGPLv3-licensed source code remains in this repository. See the note on prior
+releases at the end of the attribution sections.
 
-This project is an independent Kotlin Multiplatform implementation of a
-client for the hanime1.me website. It is NOT affiliated with, endorsed by,
-or connected to hanime1.me or any of the upstream projects listed below.
+This project is a Kotlin Multiplatform client for the hanime1.me website.
+It is NOT affiliated with, endorsed by, or connected to hanime1.me or any of
+the upstream projects listed below.
 
-All attributions required by upstream licenses are retained below.
+The sections below identify known upstream code and assets in the repository.
 
 
 Upstream attribution
@@ -44,7 +41,7 @@ An earlier/related location of the same project is:
     https://github.com/misaka10032w/Han1meViewer
 
 The Han1meViewer project is distributed under the GNU General Public License,
-version 3 (text bundled as LICENSE-GPL). This attribution and the applicable
+version 3 (text bundled as LICENSE). This attribution and the applicable
 GPLv3 terms must be retained when that code is redistributed.
 
 Note: LoveHan1me has **replaced** Han1meViewer as this application's identity
@@ -64,6 +61,7 @@ Copyright (c) 2019-2021 bloc97. The shaders are distributed under the MIT
 License; their license headers are retained inside each file and must be
 preserved when they are redistributed.
 
+
 ### Legacy Han1meViewer by Yenaly  (Apache-2.0)
 
 Some historical portions originated from the earlier Han1meViewer project by
@@ -76,45 +74,46 @@ Version 2.0. This is a legacy attribution and does not replace the GPLv3 terms
 applicable to the combined work.
 
 
-### animeko  (AGPLv3)
+Prior releases: animeko  (AGPLv3)
+---------------------------------
 
-This repository contains source code derived from the animeko project by
-OpenAni and contributors:
+Releases up to and including v0.0.1 contained source code ported from the
+animeko project by OpenAni and contributors:
 
     https://github.com/open-ani/animeko
 
-The ported code is the video player UI layer: gesture handling, controller
+That code was the video player UI layer (gesture handling, controller
 visibility arbitration, progress sliders and drag preview, the player
 scaffold, top bar, playback-speed and aspect-ratio controls, and supporting
-utilities. It lives mainly in the `:video:ui` module
-(`video/ui/src/*Main/kotlin/lovehan1me/video/player/ui/`), plus a small number
-of contract types in `:video:contract` and the player screen layout in
-`:shared`. Each derived file carries a header naming animeko as its source and
-pointing at the AGPLv3 terms; those headers must be preserved when the code is
-redistributed.
-
-Two bundled GLSL shader assets used by the Android super-resolution scaling
-pass are also copied from animeko's shader resources:
+utilities) in the `:video:ui` module, a small number of contract types in
+`:video:contract`, and two GLSL shader assets used by the Android
+super-resolution pass:
 
     video/engine/src/commonMain/composeResources/files/shaders/exo-effects/ewa_lanczossharp.vert
     video/engine/src/commonMain/composeResources/files/shaders/exo-effects/ewa_lanczossharp.frag
 
-They are distributed under the GNU AGPLv3 as part of this work. These two files
-are kept byte-for-byte as upstream wrote them (a leading comment before
-`#version` is rejected by some Android GL drivers, and the whole point of the
-scaling pass is that it compiles everywhere), so their attribution lives here
-instead of in a header comment.
+All of those files have been removed and replaced with implementations written
+for this project: the player controls now live in `PlaybackInput.kt`,
+`PlaybackTimeline.kt` and `PlaybackChromeDetails.kt`, and the scaling pass uses
+the project's own `viewport_bicubic` shaders with an Anime4K (MIT) pipeline.
+No animeko source code is reproduced in the current tree.
 
-Because these components are AGPLv3, the combined work in this repository is
-offered under AGPLv3 (see the note at the top of this file).
+This note is retained so that the provenance of earlier releases stays
+documented. Anyone redistributing a release published before this change must
+continue to comply with AGPLv3 for that release.
 
 
 Architecture references (no source code included)
 -------------------------------------------------
 
 The module layering, Gradle convention-plugin setup, and several engineering
-practices used here were also informed by studying upstream projects that are
-not otherwise reproduced in this repository.
+practices used here were informed by studying upstream projects that are not
+otherwise reproduced in this repository, including animeko
+(https://github.com/open-ani/animeko) and mediamp
+(https://github.com/open-ani/mediamp). Source comments reference those projects
+where a layout or interaction pattern was deliberately followed; the code and
+assets themselves are either written for this project or covered by the
+attributions above.
 
 
 Third-party dependencies
@@ -130,7 +129,7 @@ inspected with:
 mediamp (org.openani.mediamp)
 -----------------------------
 
-The playback engine layer is built on mediamp v0.5.0
+The playback engine layer is built on mediamp v0.5.3
 (https://github.com/open-ani/mediamp), Copyright 2024-2026 OpenAni and
 contributors, licensed under the Apache License, Version 2.0 for the source
 code.
@@ -145,7 +144,8 @@ players they wrap:
                           dependencies of this repository, so no LGPL mpv
                           binary is distributed for Android.
     mediamp-avkit     -> Apple AVFoundation (system framework, Apple SDK terms).
-    mediamp-mpv-desktop / mediamp-mpv-runtime
-                      -> libmpv (LGPLv2.1+); the aggregated Linux runtime
-                          packages are GPL-3.0, compatible with this
-                          repository's AGPLv3.
+    mediamp-mpv-desktop -> Desktop wrapper (Apache License, Version 2.0).
+    mediamp-mpv-runtime
+                       -> Native runtime artifacts. The 0.5.3 Linux artifact
+                          declares GPLv3. The macOS and Windows artifacts
+                          declare Apache-2.0 and LGPLv2.1-or-later.
