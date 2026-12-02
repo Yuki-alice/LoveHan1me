@@ -6,10 +6,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getAllSemanticsNodes
@@ -178,6 +183,76 @@ class PlayerControlsVisibilityInteractionTest {
             dialogOpen.value = false
             showControls.value = true
         }
+    }
+
+    @Test
+    fun touchDragSeeksButUpwardCancelKeepsPosition() {
+        val scene = sceneOf(Probe())
+        try {
+            scene.renderFrames()
+            player.seekTo(20_000)
+            scene.touchSeek(cancel = true)
+            scene.renderFrames()
+            assertEquals(20_000L, player.currentPositionMillis.value)
+
+            scene.touchSeek(cancel = false)
+            assertTrue(scene.awaitCondition { player.currentPositionMillis.value > 20_000L })
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    @OptIn(InternalComposeUiApi::class)
+    fun keyboardCanSeekBothDirectionsWhilePlayerHasFocus() {
+        val scene = sceneOf(Probe())
+        try {
+            scene.renderFrames()
+            player.seekTo(20_000)
+
+            scene.sendKeyEvent(KeyEvent(Key.DirectionRight, KeyEventType.KeyDown))
+            scene.sendKeyEvent(KeyEvent(Key.DirectionRight, KeyEventType.KeyUp))
+            assertEquals(25_000L, player.currentPositionMillis.value)
+
+            scene.sendKeyEvent(KeyEvent(Key.DirectionLeft, KeyEventType.KeyDown))
+            scene.sendKeyEvent(KeyEvent(Key.DirectionLeft, KeyEventType.KeyUp))
+            assertEquals(20_000L, player.currentPositionMillis.value)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun navigationIconHasContrastAgainstDarkPlaybackChrome() {
+        val scene = sceneOf(Probe())
+        try {
+            scene.renderFrames()
+            scene.render(frameNanos).use { image ->
+                val pixels = checkNotNull(image.peekPixels())
+                val backButtonHasLightPixels = (24 until 110 step 2).any { x ->
+                    (20 until 100 step 2).any { y ->
+                        val rgb = pixels.getColor(x, y)
+                        (rgb ushr 16 and 255) > 150 && (rgb ushr 8 and 255) > 150 && (rgb and 255) > 150
+                    }
+                }
+                assertTrue(backButtonHasLightPixels, "Navigation icon should be visible on dark chrome")
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
+    private fun ImageComposeScene.touchSeek(cancel: Boolean) {
+        eventTimeMillis += TAP_INTERVAL_MILLIS
+        val first = Offset(260f, 470f)
+        val moved = Offset(600f, 470f)
+        val release = if (cancel) Offset(600f, 140f) else moved
+        sendPointerEvent(PointerEventType.Press, first, type = PointerType.Touch, timeMillis = eventTimeMillis)
+        sendPointerEvent(PointerEventType.Move, moved, type = PointerType.Touch, timeMillis = eventTimeMillis + 33)
+        if (cancel) {
+            sendPointerEvent(PointerEventType.Move, release, type = PointerType.Touch, timeMillis = eventTimeMillis + 66)
+        }
+        sendPointerEvent(PointerEventType.Release, release, type = PointerType.Touch, timeMillis = eventTimeMillis + 100)
     }
 
     /**

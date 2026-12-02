@@ -23,16 +23,11 @@ kotlin {
             implementation(libs.cmp.ui)
             implementation(libs.jetbrains.lifecycle.runtime.compose)
             implementation(libs.coroutines.core)
-            // 版本对齐：mediamp 0.3.2 传递依赖的老 serialization 无本地缓存，
-            // :shared 用 serialization.json 直接依赖抬到新版，这里同步（否则离线解析失败）
+            // 与 :shared 的序列化、日期和 I/O 版本对齐。I/O 使用 Ktor 传递依赖的版本。
             implementation(libs.serialization.json)
             implementation(compose.components.resources)
-            // 传递依赖对齐（与 :shared 的解析结果一致，jar 均有缓存）：
-            // mediamp-api 拖入 datetime 0.7.1 / io-core 0.8.2，:shared 靠 datetime
-            // 直接依赖 + ktor 带入的 io 抬到 0.8.0 / 0.9.1；:video:engine 无 ktor，
-            // 故显式声明（API 面用不到，仅对齐版本）。
             implementation(libs.datetime)
-            implementation("org.jetbrains.kotlinx:kotlinx-io-core:0.9.1")
+            implementation(libs.kotlinx.io.core)
             // Gate3-P5：mediamp 核心契约（PlayerState/MediaData/VideoAspectRatio），
             // 桥接基类 MediampPlaybackEngineBase 在 commonMain。
             // api 而非 implementation：基类公开交出 mediampPlayer，UI 层要按 animeko 的
@@ -89,11 +84,11 @@ kotlin {
                 implementation(kotlin("test"))
                 // Skia 原生库：ImageComposeScene 离屏渲染要 skiko，无注入即
                 // ExceptionInInitializerError（与 :shared 同例）。
-                // 版本必须与 compose 带来的 skiko 对齐（0.150.1）。
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-windows-x64:0.150.1")
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-macos-arm64:0.150.1")
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-macos-x64:0.150.1")
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-linux-x64:0.150.1")
+                // 版本与 Compose 的 Skiko 运行时对齐。
+                runtimeOnly(libs.skiko.runtime.windows.x64)
+                runtimeOnly(libs.skiko.runtime.macos.arm64)
+                runtimeOnly(libs.skiko.runtime.macos.x64)
+                runtimeOnly(libs.skiko.runtime.linux.x64)
             }
         }
     }

@@ -27,6 +27,7 @@
     <string name="gif_capture_saved">GIF saved: %1$s</string>
     <string name="player_auto_quality">Auto</string>
     <string name="player_mute">Mute</string>
+    <string name="player_unmute">Unmute</string>
     <string name="player_next_episode">Next episode</string>
     <string name="player_select_episode">Episodes</string>
     <string name="player_enable_danmaku">Enable danmaku</string>
@@ -67,4 +68,6 @@
     <string name="player_pause">Pause</string>
     <string name="player_enter_fullscreen">Enter fullscreen</string>
     <string name="player_exit_fullscreen">Exit fullscreen</string>
+    <string name="player_lock_gestures">Lock gestures</string>
+    <string name="player_unlock_gestures">Unlock gestures</string>
 </resources>

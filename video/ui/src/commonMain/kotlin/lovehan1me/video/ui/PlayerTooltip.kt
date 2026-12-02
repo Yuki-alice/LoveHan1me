@@ -10,8 +10,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import lovehan1me.video.player.ui.support.LocalPlatform
-import lovehan1me.video.player.ui.support.isDesktop
+import lovehan1me.video.player.ui.LocalDesktopPlaybackInput
 
 /**
  * 图标按钮的桌面悬停提示（P1 #7 接线）。
@@ -32,7 +31,7 @@ fun PlayerTooltipBox(
     state: TooltipState = rememberTooltipState(),
     content: @Composable () -> Unit,
 ) {
-    if (!LocalPlatform.current.isDesktop()) {
+    if (!LocalDesktopPlaybackInput.current) {
         content()
         return
     }

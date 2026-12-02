@@ -1,10 +1,5 @@
-// :video:ui —— 视频 UI 层（Compose），文件结构照 animeko 的 app/shared/video-player。
-//
-// 边界：可以看见 mediamp-api 的类型（播放器 UI 直接绑 MediampPlayer，与 animeko 同构；
-// 引擎侧 MediampPlaybackEngineBase 本来就公开交出 mediampPlayer，挡住 UI 只会逼本模块
-// 重新声明一遍 mediamp 的形状）。但不得引用后端实现包
-// org.openani.mediamp.{mpv,exoplayer,avkit} —— 那是 :video:engine 的事，由 ModuleLayeringTest 守。
-// 也不得依赖 :video:engine：需要渲染面时由 :shared 从 :video:surface 取，经槽位传进来。
+// Compose playback controls and overlays depend on the mediamp API. The app
+// supplies the video surface so this module never needs a platform backend.
 
 plugins {
     id("han1me-kmp-library")
@@ -57,10 +52,10 @@ kotlin {
                 implementation(kotlin("test"))
                 // Gif89aEncoderTest / MinimalGifDecoder 用 okio.Buffer 读字节流
                 implementation(libs.okio)
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-windows-x64:0.150.1")
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-macos-arm64:0.150.1")
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-macos-x64:0.150.1")
-                runtimeOnly("org.jetbrains.skiko:skiko-awt-runtime-linux-x64:0.150.1")
+                runtimeOnly(libs.skiko.runtime.windows.x64)
+                runtimeOnly(libs.skiko.runtime.macos.arm64)
+                runtimeOnly(libs.skiko.runtime.macos.x64)
+                runtimeOnly(libs.skiko.runtime.linux.x64)
             }
         }
     }

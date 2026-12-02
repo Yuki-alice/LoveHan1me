@@ -24,6 +24,7 @@
     <string name="gif_capture_saved">GIF 已儲存：%1$s</string>
     <string name="player_auto_quality">自動</string>
     <string name="player_mute">靜音</string>
+    <string name="player_unmute">取消靜音</string>
     <string name="player_next_episode">下一集</string>
     <string name="player_select_episode">選集</string>
     <string name="player_enable_danmaku">啟用彈幕</string>
@@ -67,4 +68,6 @@
     <string name="player_pause">暫停</string>
     <string name="player_enter_fullscreen">進入全螢幕</string>
     <string name="player_exit_fullscreen">退出全螢幕</string>
+    <string name="player_lock_gestures">鎖定手勢</string>
+    <string name="player_unlock_gestures">解鎖手勢</string>
 </resources>

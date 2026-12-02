@@ -21,8 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import lovehan1me.video.player.ui.support.LocalPlatform
-import lovehan1me.video.player.ui.support.Platform
+import lovehan1me.video.player.ui.LocalDesktopPlaybackInput
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import java.io.File
@@ -36,7 +35,7 @@ import kotlin.test.assertTrue
  * 静态渲染无法悬停，于是走 `rememberTooltipState` 的可控入口：`initialIsVisible = true`
  * 让提示直接出图。两个断言：
  * - **桌面**（测试运行环境即桌面）：图标按钮 + 提示气泡都画出（落墨 + PNG）；
- * - **门控**：把 `LocalPlatform` 覆写成 Android 后渲染同一组合，气泡必须消失 ——
+ * - **门控**：把 `LocalDesktopPlaybackInput` 设为 false 后渲染同一组合，气泡必须消失 ——
  *   落墨应严格少于桌面态（移动端不弹提示的契约，静态可证）。
  *
  * 跑法：`:video:ui:desktopTest --tests "lovehan1me.video.ui.PlayerTooltipRenderTest"`
@@ -46,8 +45,8 @@ class PlayerTooltipRenderTest {
 
     @Test
     fun `桌面tooltip_可见态与移动门控_离屏渲染`() {
-        val desktop = renderScene("player-tooltip-desktop", Platform.MacOS)
-        val android = renderScene("player-tooltip-android", Platform.Android)
+        val desktop = renderScene("player-tooltip-desktop", desktop = true)
+        val android = renderScene("player-tooltip-android", desktop = false)
         println("PLAYER_TOOLTIP_RENDER_OUT: desktop inked=${desktop.inked} android inked=${android.inked}")
         assertTrue(
             desktop.inked > MIN_INKED_SAMPLES,
@@ -62,7 +61,7 @@ class PlayerTooltipRenderTest {
 
     private class Result(val inked: Int)
 
-    private fun renderScene(name: String, platform: Platform): Result {
+    private fun renderScene(name: String, desktop: Boolean): Result {
         val scene = ImageComposeScene(
             width = 640,
             height = 400,
@@ -71,8 +70,8 @@ class PlayerTooltipRenderTest {
                 // 播放器强制深色皮肤的最小同构：深色 scheme + 任意画面底。
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     CompositionLocalProvider(
-                        LocalPlatform provides platform,
-                        // 播放器皮肤的内容色约定（真机由 VideoScaffold 提供）；测试同构，
+                        LocalDesktopPlaybackInput provides desktop,
+                        // 播放器皮肤的内容色约定（真机由播放器栏提供）；测试同构，
                         // 否则 IconButton 默认 contentColor 兜底为黑，图标在深底上看不见。
                         LocalContentColor provides Color(0xFFE6E1E5),
                     ) {

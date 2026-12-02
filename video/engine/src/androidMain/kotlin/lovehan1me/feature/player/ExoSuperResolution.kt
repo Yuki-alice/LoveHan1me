@@ -11,8 +11,7 @@ import androidx.media3.effect.GlEffect
 // - PERFORMANCE：`Restore_CNN_S`（3 卷积 + 1 合并，同尺寸）；
 // - QUALITY：`Restore_CNN_M` + `Upscale_CNN_x2_M`（输出 2 倍尺寸）。
 // 两档在**片源与视口尺寸都已知**时都再接一张落地 scaler：CNN 只负责"还原/放大"，
-// 把结果按视口重采样到最终尺寸这一步不能省 —— 省了就是让 Surface 自己双线性拉伸，
-// 观感与桌面（mpv 的 ewa_lanczossharp presentation）分叉。
+// 采用双三次插值按视口重采样，并限制高对比边缘的振铃。
 //
 // 素材：`composeResources/files/shaders/` 下的 `.glsl`（mpv 格式），
 // 运行时切分 + 模板注入（见 ExoAnime4kPasses / ExoAnime4kPrograms）。
@@ -37,17 +36,17 @@ object ExoSuperResolution {
         surfaceHeight: Int,
     ): List<GlEffect> {
         val chain = when (level.coerceIn(OFF, QUALITY)) {
-            PERFORMANCE -> mutableListOf<GlEffect>(Anime4kRestoreEffect(loadRestoreS()))
+            PERFORMANCE -> mutableListOf<GlEffect>(loadAnime4kEffect(Anime4kModel.RestoreSmall))
             QUALITY -> mutableListOf(
-                Anime4kRestoreEffect(loadRestoreM()),
-                Anime4kUpscaleEffect(loadUpscaleM()),
+                loadAnime4kEffect(Anime4kModel.RestoreMedium),
+                loadAnime4kEffect(Anime4kModel.UpscaleMedium),
             )
 
             else -> return emptyList()
         }
         if (videoWidth > 0 && videoHeight > 0 && surfaceWidth > 0 && surfaceHeight > 0) {
             val (vertex, fragment) = loadScalerSources()
-            chain += LanczosSharpScalerEffect(vertex, fragment, surfaceWidth, surfaceHeight)
+            chain += ViewportScalerEffect(vertex, fragment, surfaceWidth, surfaceHeight)
         }
         return chain
     }

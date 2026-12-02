@@ -11,14 +11,20 @@ package lovehan1me.feature.player
 
 // 按 `//!DESC` 切分：去掉 DESC 描述行与全部 `//!` 指令行，剩下的就是 pass 体。
 // （体内的 `#define go_*/g_*` 与 `vec4 hook()` 原样保留。）
-fun splitAnime4kPasses(source: String): List<String> =
+internal data class Anime4kSourcePass(val body: String, val bindings: List<String>)
+
+internal fun readAnime4kPasses(source: String): List<Anime4kSourcePass> =
     source.split(Regex("(?m)^//!DESC "))
         .drop(1)
         .map { section ->
-            section.lineSequence()
-                .drop(1)
-                .filterNot { it.startsWith("//!") }
-                .joinToString("\n")
+            val lines = section.lines().drop(1)
+            Anime4kSourcePass(
+                body = lines.filterNot { it.startsWith("//!") }.joinToString("\n"),
+                bindings = lines.mapNotNull {
+                    it.takeIf { line -> line.startsWith("//!BIND ") }
+                        ?.substringAfter("//!BIND ")?.trim()
+                },
+            )
         }
 
 // 第 i 个卷积 pass 的输入纹理名：第 0 个吃 MAIN，其余吃上一个 pass 的 SAVE 名。
@@ -43,7 +49,11 @@ fun anime4kConvPrologue(inputName: String): String = """
 
 // 合并 pass 的前导：N 个特征各占一个 sampler（uFeatureK），
 // 还原残差用的原图占 uOriginalSampler（upscale 的合并没有原图，见 x2M 的 BIND 表）。
-fun anime4kCombinePrologue(featureNames: List<String>, includeOriginal: Boolean): String =
+fun anime4kCombinePrologue(
+    featureNames: List<String>,
+    includeOriginal: Boolean,
+    includeTexelOffsets: Boolean = false,
+): String =
     buildString {
         appendLine("#version 100")
         appendLine("precision highp float;")
@@ -51,14 +61,21 @@ fun anime4kCombinePrologue(featureNames: List<String>, includeOriginal: Boolean)
             appendLine("uniform sampler2D uFeature$index;")
         }
         if (includeOriginal) appendLine("uniform sampler2D uOriginalSampler;")
+        if (includeTexelOffsets) appendLine("uniform vec2 uTexelSize;")
         appendLine("varying vec2 vTexSamplingCoord;")
         featureNames.forEachIndexed { index, name ->
             appendLine("#define ${name}_tex(pt) texture2D(uFeature$index, (pt))")
             appendLine("#define ${name}_pos vTexSamplingCoord")
+            if (includeTexelOffsets) {
+                appendLine("#define ${name}_texOff(off) texture2D(uFeature$index, vTexSamplingCoord + (off) * uTexelSize)")
+            }
         }
         if (includeOriginal) {
             appendLine("#define MAIN_tex(pt) texture2D(uOriginalSampler, (pt))")
             appendLine("#define MAIN_pos vTexSamplingCoord")
+            if (includeTexelOffsets) {
+                appendLine("#define MAIN_texOff(off) texture2D(uOriginalSampler, vTexSamplingCoord + (off) * uTexelSize)")
+            }
         }
     }
 
@@ -81,21 +98,3 @@ fun anime4kDepthToSpacePrologue(): String = """#version 100
 
 // 每个 pass 体的收尾：mpv 的 hook() 即主函数体。
 const val ANIME4K_MAIN_EPILOGUE = "\nvoid main() { gl_FragColor = hook(); }\n"
-
-// 还原档的合并需要哪些特征：conv 体数量即特征数（SAVE 名按 anime4kFeatureName 规律）。
-fun anime4kRestoreFeatureNames(convCount: Int): List<String> =
-    List(convCount) { anime4kFeatureName(it) }
-
-// 从合并体中扫出它实际采样的特征名（`X_tex(` / `X_pos` 引用），按特征序号排序。
-// 还原 S 只用最后一个特征（见其合并体的 go_ 定义），M 用全部 7 个；
-// 用"实际引用"而非"体数量"判定，两种形状统一处理。
-fun anime4kCombineFeatures(combineBody: String): List<String> {
-    val refs = Regex("""(conv2d(?:_\d+)?_tf)_(?:tex|pos)\b""")
-        .findAll(combineBody)
-        .map { it.groupValues[1] }
-        .toSet()
-    return refs.sortedBy { name ->
-        if (name == "conv2d_tf") 0
-        else name.removePrefix("conv2d_").removeSuffix("_tf").toIntOrNull()?.plus(1) ?: Int.MAX_VALUE
-    }
-}

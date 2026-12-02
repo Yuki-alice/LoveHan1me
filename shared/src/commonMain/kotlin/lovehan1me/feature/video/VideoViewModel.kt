@@ -1,5 +1,7 @@
 package lovehan1me.feature.video
 
+import lovehan1me.core.domain.source.SiteId
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.core.util.LogUtil
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,7 +65,11 @@ import org.jetbrains.compose.resources.getString
 class VideoViewModel(
     // P6c：P6b-F 工厂（android=:app provider 注册；desktop/ios no-op）
     private val cacheStore: VideoCacheStore = videoCacheStore(),
+    private val siteId: SiteId = SiteId.Hanime1,
+    private val loadVideo: (String) -> Flow<VideoLoadingState<HanimeVideo>> = { NetworkRepo.getHanimeVideo(it, siteId) },
 ) : ViewModel() {
+
+    fun keyFor(videoId: String) = VideoKey(siteId, videoId)
 
     data class IntroScrollState(
         val firstVisibleItemIndex: Int = 0,
@@ -123,10 +129,10 @@ class VideoViewModel(
                 flowOf(video)
             } else {
                 safeCombine(
-                    LocalListRepository.observeIsFavorite(code),
-                    LocalListRepository.observeIsWatchLater(code),
-                    LocalListRepository.observeListCodes(code),
-                    LocalListRepository.observePlaylists(),
+                    LocalListRepository.observeIsFavorite(keyFor(code)),
+                    LocalListRepository.observeIsWatchLater(keyFor(code)),
+                    LocalListRepository.observeListCodes(keyFor(code)),
+                    LocalListRepository.observePlaylists(siteId),
                 ) { isFavorite, isWatchLater, listCodes, playlists ->
                     video.copy(
                         isFav = isFavorite,
@@ -289,7 +295,7 @@ class VideoViewModel(
                 return@launchSafely
             }
             val flow = if (fromDownload) {
-                cacheStore.load(videoCode).map { hv ->
+                cacheStore.load(keyFor(videoCode)).map { hv ->
                     if (hv == null) {
                         VideoLoadingState.NoContent
                     } else {
@@ -297,7 +303,7 @@ class VideoViewModel(
                     }
                 }
             } else {
-                NetworkRepo.getHanimeVideo(videoCode)
+                loadVideo(videoCode)
             }
             flow.collect { state ->
                 val emitState = when {
@@ -349,13 +355,13 @@ class VideoViewModel(
      */
     private suspend fun collectLocalWithNetworkMeta(videoCode: String, localUri: String) {
         val playable = localUri.toPlayableLocalUri()
-        if (cacheStore.load(videoCode).firstOrNull() == null) {
+        if (cacheStore.load(keyFor(videoCode)).firstOrNull() == null) {
             _hanimeVideoStateFlow.value = VideoLoadingState.NoContent
             return
         }
         combine(
-            cacheStore.load(videoCode),
-            NetworkRepo.getHanimeVideo(videoCode),
+            cacheStore.load(keyFor(videoCode)),
+            loadVideo(videoCode),
         ) { cached, netState ->
             mergeLocalPlaybackState(cached, netState, playable)
         }.distinctUntilChanged().collect { emitState ->
@@ -511,11 +517,11 @@ class VideoViewModel(
         val video = _hanimeVideoFlow.value ?: return
         launchSafely("VideoViewModel.toggleLocalFavorite", ioDispatcher) {
             runCatching {
-                val isFavorite = LocalListRepository.isFavorite(videoCode)
+                val isFavorite = LocalListRepository.isFavorite(keyFor(videoCode))
                 if (isFavorite) {
-                    LocalListRepository.removeItem(LocalListRepository.FAVORITE_CODE, videoCode)
+                    LocalListRepository.removeItem(LocalListRepository.FAVORITE_CODE, keyFor(videoCode))
                 } else {
-                    LocalListRepository.setFavorite(videoCode, video, add = true)
+                    LocalListRepository.setFavorite(keyFor(videoCode), video, add = true)
                 }
                 !isFavorite
             }.onSuccess { isFavorite ->
@@ -540,11 +546,11 @@ class VideoViewModel(
             runCatching {
                 changes.forEach { (info, newChecked) ->
                     if (info.code == LocalListRepository.WATCH_LATER_CODE) {
-                        LocalListRepository.setWatchLater(videoCode, video, newChecked)
+                        LocalListRepository.setWatchLater(keyFor(videoCode), video, newChecked)
                     } else {
                         LocalListRepository.setPlaylistContains(
                             info.code,
-                            videoCode,
+                            keyFor(videoCode),
                             video,
                             newChecked,
                         )
@@ -560,20 +566,20 @@ class VideoViewModel(
 
     fun insertWatchHistory(history: WatchHistoryEntity) {
         launchSafely("VideoViewModel.insertWatchHistory", ioDispatcher) {
-            DatabaseRepo.WatchHistory.insert(history)
+            DatabaseRepo.WatchHistory.insert(history.copy(siteId = siteId.value))
             LogUtil.d("insert_watch_hty", "$history DONE!")
         }
     }
 
     fun insertWatchHistoryWithCover(history: WatchHistoryEntity) {
         launchSafely("VideoViewModel.insertWatchHistoryWithCover", ioDispatcher) {
-            DatabaseRepo.WatchHistory.insert(history)
+            DatabaseRepo.WatchHistory.insert(history.copy(siteId = siteId.value))
         }
     }
 
     fun findDownloadedHanime(videoCode: String) {
         launchSafely("VideoViewModel.findDownloadedHanime", ioDispatcher) {
-            val info = DatabaseRepo.HanimeDownload.find(videoCode)
+            val info = DatabaseRepo.HanimeDownload.find(keyFor(videoCode))
             _loadDownloadedFlow.emit(info)
         }
     }

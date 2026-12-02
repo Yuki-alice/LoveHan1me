@@ -7,10 +7,7 @@ import lovehan1me.core.util.parseMpvCustomParams
 import lovehan1me.video.contract.VideoEnhancementController
 import lovehan1me.video.contract.VideoEnhancementLevels
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.nio.file.Path
 import kotlin.concurrent.thread
 import org.openani.mediamp.MediampPlayer
 import org.openani.mediamp.features.AudioLevelController
@@ -55,8 +53,7 @@ class DesktopMpvPlaybackEngine(
 ) : MediampPlaybackEngineBase() {
 
     override val mediampPlayer: MpvMediampPlayer by lazy {
-        // 原生库由引擎初始化链自行加载（mediamp-mpv-runtime-*）；首参在桌面端
-        // 仅作透传 token（Android 侧为 Context），传中性非空常量。
+        prepareNativeLibraries()
         MpvMediampPlayerFactory().create(ENGINE_TOKEN, scope.coroutineContext)
     }
 
@@ -105,14 +102,16 @@ class DesktopMpvPlaybackEngine(
             // 网络选项与「MPV 高级设置」同批下发，都在"打开流"那一步之前生效。
             mpvHandle()?.let { handle ->
                 applyNetworkOptions(handle, mediaUri)
-                applyMpvSettings(handle)
+                enhancementLock.withLock {
+                    runCatching { restoreEnhancementPresentation(handle) }
+                        .onFailure { LogUtil.w(TAG, "恢复 mpv 基线失败：${it.message}") }
+                    applyMpvSettings(handle)
+                    refreshEnhancementProperties(handle)
+                }
                 // G2-3b：换流之后重下画面类偏好（新 mpv 实例/新窗口尺寸下属性仍在，
                 // 但 draw 尺寸会变，Stretch 的比值必须按新渲染面重算）。
                 applyVideoAspect(handle, currentAspect)
                 applyPictureAdjust(handle, pictureAdjust)
-                // 超分属性排在最后：`profile=gpu-hq` 会顺手改一串 scale/deband，
-                // 让它盖不回已经生效的超分档。
-                refreshEnhancementProperties(handle)
             }
             // 不要再补一次 play()：mpv 在 `loadfile` 之前就把 `pause=!playWhenReady`
             // 落到原生，而本协程不在 main dispatcher 上，补的那一次只会被
@@ -190,7 +189,7 @@ class DesktopMpvPlaybackEngine(
     /** 已下发的生效档位：与上次相同就不重发属性，避免每次片源尺寸抖动都过一遍 mpv。 */
     private var appliedLevel = MpvShaders.OFF
 
-    /** 进本项目之前 mpv 的属性原值，OFF 时逐项还原（首次拿到句柄时快照一次）。 */
+    /** Values beneath the current enhancement profile. */
     private var originalProperties: Map<String, String>? = null
 
     override val enhancement: VideoEnhancementController = object : VideoEnhancementController {
@@ -320,42 +319,39 @@ class DesktopMpvPlaybackEngine(
 
     /** 释放时把挂上去的东西摘干净。句柄已由释放链建起来时才碰它，不为清理去触发惰性初始化。 */
     override fun onRelease() {
-        if (originalProperties == null) return
+        if (originalProperties == null && appliedShaderPaths.isEmpty()) return
         val handle = mpvHandle() ?: return
         runCatching {
             removeAppliedShaders(handle)
-            originalProperties?.forEach { (name, value) -> handle.setPropertyString(name, value) }
+            restoreEnhancementPresentation(handle)
         }.onFailure { LogUtil.w(TAG, "释放时清理超分失败：${it.message}") }
         appliedLevel = MpvShaders.OFF
         requestedLevel.value = MpvShaders.OFF
     }
 
-    /**
-     * 下发/还原超分要用到的 mpv 属性。
-     *
-     * 超分链是"放大"，缩放滤镜与色空间换算必须一起换才看得出差别：`ewa_lanczossharp`
-     * 配 sigmoid 放大、0.7 抗振铃，再叠一层轻 deband 压掉片源的色带（放大后色带更明显）。
-     * Windows 走轻量档：那里的硬解路径上 deband 是实打实的额外一趟全屏 pass。
-     *
-     * OFF 还原的是**首次快照**，不是写死的 mpv 默认值 —— 用户在「MPV 高级设置」里
-     * 自己设的 deband/profile 得原样还回去。
-     */
     private fun applyEnhancementProperties(handle: MPVHandle, level: Int) {
+        val profile = mpvEnhancementPresentation(level, windows = isWindowsDesktop())
+        if (profile.isEmpty()) {
+            restoreEnhancementPresentation(handle)
+            return
+        }
         if (originalProperties == null) {
-            originalProperties = ENHANCEMENT_PROPERTY_NAMES.associateWith {
-                handle.getPropertyString(it).orEmpty()
+            originalProperties = profile.keys.associateWith { name ->
+                checkNotNull(handle.getPropertyString(name)) { "mpv 无法读取超分属性 $name" }
             }
         }
-        val values = if (level == MpvShaders.OFF) {
-            originalProperties ?: return
-        } else {
-            if (isWindowsDesktop()) WINDOWS_LITE_PROFILE else FULL_PROFILE
-        }
-        values.forEach { (name, value) ->
-            check(handle.setPropertyString(name, value)) {
-                "mpv 拒绝视频增强属性 $name=$value"
-            }
-        }
+        writeEnhancementPresentation(handle, profile)
+    }
+
+    private fun restoreEnhancementPresentation(handle: MPVHandle) {
+        val base = originalProperties ?: return
+        writeEnhancementPresentation(handle, base)
+        originalProperties = null
+    }
+
+    private fun writeEnhancementPresentation(handle: MPVHandle, values: Map<String, String>) {
+        val rejected = values.filter { (key, value) -> !handle.setPropertyString(key, value) }
+        check(rejected.isEmpty()) { "mpv 拒绝超分属性 ${rejected.keys.joinToString()}" }
     }
 
     // ── G2-3b：画面比例 / 画面调节（mpv 原生三档全支持）──────────
@@ -472,12 +468,18 @@ class DesktopMpvPlaybackEngine(
         targetHeight: Int,
     ): IntArray? {
         if (targetWidth <= 0 || targetHeight <= 0 || positionMs < 0L) return null
-        return runCatching {
+        return try {
             withContext(Dispatchers.Main) {
                 val preview = mediampPlayer.features[FramePreview.Key] ?: return@withContext null
                 preview.getPreviewFrame(positionMs, targetWidth, targetHeight)?.pixels
             }
-        }.getOrNull()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        } catch (_: LinkageError) {
+            null
+        }
     }
 
     /**
@@ -652,130 +654,35 @@ class DesktopMpvPlaybackEngine(
         /** mpv 新版"不覆写 DAR"的写法（旧值 `-1` 已废弃，见 [applyVideoAspect]）。 */
         private const val ASPECT_OVERRIDE_NONE = "no"
 
-        /**
-         * 超分会读写的 mpv 属性名 —— 同时也是"OFF 时要还原"的清单。
-         *
-         * 快照必须按这份名单去读，写入的是它的子集 + deband 系列；两边共用一份，
-         * 才不会加了新属性却忘了还原，把放大滤镜永久留在 mpv 里。
-         */
-        private val ENHANCEMENT_PROPERTY_NAMES = listOf(
-            "correct-downscaling",
-            "linear-downscaling",
-            "sigmoid-upscaling",
-            "scale",
-            "dscale",
-            "cscale",
-            "scale-antiring",
-            "dscale-antiring",
-            "deband",
-            "deband-iterations",
-            "deband-threshold",
-            "deband-range",
-            "deband-grain",
-        )
-
-        /** 超分开启时的属性：三向缩放都换 ewa_lanczossharp，配 0.7 抗振铃 + 轻 deband。 */
-        private val FULL_PROFILE = mapOf(
-            "correct-downscaling" to "yes",
-            "linear-downscaling" to "yes",
-            "sigmoid-upscaling" to "yes",
-            "scale" to "ewa_lanczossharp",
-            "dscale" to "ewa_lanczossharp",
-            "cscale" to "ewa_lanczossharp",
-            "scale-antiring" to "0.7",
-            "dscale-antiring" to "0.7",
-            "deband" to "yes",
-            "deband-iterations" to "1",
-            "deband-threshold" to "32",
-            "deband-range" to "16",
-            "deband-grain" to "0",
-        )
-
-        /** Windows 轻量档：只省掉 deband（那里的硬解路径上它是实打实的全屏额外一趟）。 */
-        private val WINDOWS_LITE_PROFILE = FULL_PROFILE + ("deband" to "no")
-
         private fun isWindowsDesktop(): Boolean =
             System.getProperty("os.name").orEmpty().contains("windows", ignoreCase = true)
 
         /** mediamp 里 mpv 句柄 getter 的 JVM 名字（internal 成员被 mangled）。 */
         private const val MPV_HANDLE_GETTER = "getHandle\$mediamp_mpv"
 
-        /**
-         * 启动预载：把 mediamp 的 mpv 原生运行时在**后台线程**提前消化。
-         *
-         * 这是"点开第一个视频卡冻结 2-3 分钟"的根因修复：此前解压 + dlopen 的
-         * 大成本在首次进视频页时由 EDT 承担，期间重组、数据到货的 collect、
-         * 一切输入全部停摆。预载后用户点进视频页时原生库已在进程内，引擎
-         * 惰性初始化只剩 mpv_create（几十毫秒，且在后台线程）。
-         *
-         * ## 为什么是"固定缓存目录"而不是临时目录
-         * mediamp 默认每次进程运行都 `Files.createTempDirectory("mediamp-mpv")`
-         * 解压 ~50MB dylib 进新目录并 `deleteOnExit` —— 解压是**每次运行**都逃
-         * 不掉、跟 dlopen 叠加才有的 10~15s。
-         *
-         * 这里把运行时目录固定在 `~/.lovehan1me/mpv_runtime`：
-         * - 首次：解压一次 + dlopen（后台线程，首页不受阻）；
-         * - 以后每次启动：产物已存在 → 直接 load，**省掉解压**，只剩 dlopen。
-         *   于是"构建后首次点开卡顿"不再逐次复现（除真·首次装机）。
-         *
-         * ## 实现
-         * mediamp 的 `LibraryLoader.setRuntimeLibraryDirectory(path, extractIfNeeded)`
-         * 在 Kotlin 编译层是 internal（这正是源码里用 create-temp-player 走公开 API
-         * 的原因），故用反射调用它来固定目录。反射失败只记一行日志，退回
-         * 原临时目录复用创建临时 player 的公开路径兜底 —— 功能不受损，只是
-         * 每次运行仍要重新解压。两套路径都 safe。
-         */
-        fun preloadAsync() {
-            thread(name = "mpv-native-preload", isDaemon = true) {
-                val startedAt = System.currentTimeMillis()
-                val cacheDir = mpvRuntimeDirectory()
-                val hadExisting = cacheDir.resolve(
-                    "libmpv.dylib",
-                ).isFile // 粗判：上次是否已解压过
-                runCatching {
-                    try {
-                        // 反射：固定运行时目录并触发"解压(首次)/直接 load(复用)+dlopen"。
-                        // extractIfNeeded=true：产物缺失时才解压（见 LibraryLoader.desktop.kt）。
-                        val cls = Class.forName("org.openani.mediamp.mpv.LibraryLoader")
-                        val instance = cls.getField("INSTANCE").get(null)
-                        val method = cls.getMethod(
-                            "setRuntimeLibraryDirectory",
-                            String::class.java,
-                            Boolean::class.javaPrimitiveType,
-                        )
-                        method.invoke(instance, cacheDir.absolutePath, true)
-                    } catch (reflEx: Throwable) {
-                        LogUtil.w(
-                            TAG,
-                            "mpv 反射固定目录不可用（mediamp 升级？退回临时目录路径）: ${reflEx.message}",
-                        )
-                        // 兜底：公开 API 创建临时 player，仍能达成"原生库已入进程"。
-                        val preloadScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-                        try {
-                            MpvMediampPlayerFactory()
-                                .create(ENGINE_TOKEN, preloadScope.coroutineContext)
-                                .close()
-                        } finally {
-                            preloadScope.cancel()
-                        }
-                    }
-                }.onSuccess {
-                    LogUtil.i(
-                        TAG,
-                        "mpv natives preloaded in ${System.currentTimeMillis() - startedAt}ms"
-                            + if (hadExisting) "（复用缓存，豁免解压）" else "（首次解压）",
-                    )
-                }.onFailure {
-                    LogUtil.w(TAG, "mpv preload failed（视频页将退回懒加载）: ${it.message}")
-                }
+        // Both preload and first playback go through the same synchronized Kotlin lazy.
+        private val nativeLibraries by lazy {
+            val platform = mpvRuntimePlatform()
+            val manifest = MPVHandle::class.java.getResource("/mpv-natives-$platform.txt")
+            val root = Path.of(System.getProperty("user.home"), ".lovehan1me", "mpv_runtime")
+            val directory = manifest?.let { extractBundledMpvRuntime(root, platform, it) }
+            if (directory == null) {
+                MpvMediampPlayer.prepareLibraries()
+            } else {
+                MpvMediampPlayer.prepareLibraries(directory.toString(), extractRuntimeLibrary = false)
             }
         }
 
-        /** mpv 原生库固定缓存目录：首次解压后跨**进程**运行复用（见 [preloadAsync]）。 */
-        private fun mpvRuntimeDirectory(): java.io.File {
-            val dir = java.io.File(System.getProperty("user.home"), ".lovehan1me/mpv_runtime")
-            if (!dir.exists()) dir.mkdirs()
-            return dir
+        internal fun prepareNativeLibraries() = nativeLibraries
+
+        /** 在后台解包和加载原生库，首个播放器也会等待同一次初始化。 */
+        fun preloadAsync() {
+            thread(name = "mpv-native-preload", isDaemon = true) {
+                val startedAt = System.currentTimeMillis()
+                runCatching { prepareNativeLibraries() }
+                    .onSuccess { LogUtil.i(TAG, "mpv natives preloaded in ${System.currentTimeMillis() - startedAt}ms") }
+                    .onFailure { LogUtil.w(TAG, "mpv preload failed: ${it.message}") }
+            }
         }
     }
 }

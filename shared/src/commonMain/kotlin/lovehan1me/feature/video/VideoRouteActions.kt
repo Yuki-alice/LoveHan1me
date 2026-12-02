@@ -1,5 +1,6 @@
 package lovehan1me.feature.video
 
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.data.DatabaseRepo
 import lovehan1me.data.SettingsRepository
 import lovehan1me.Res
@@ -41,7 +42,7 @@ import org.jetbrains.compose.resources.getString
  */
 data class EnqueueDownloadRequest(
     val video: HanimeVideo,
-    val videoCode: String,
+    val key: VideoKey,
     val quality: String?,
     val groupId: Int,
     val redownload: Boolean,
@@ -235,7 +236,7 @@ class VideoRouteActions(
             onEnqueueDownload(
                 EnqueueDownloadRequest(
                     video = videoData,
-                    videoCode = viewModel.videoCode,
+                    key = viewModel.keyFor(viewModel.videoCode),
                     quality = getCheckedQuality(),
                     groupId = groupId,
                     redownload = redownload,

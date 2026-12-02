@@ -25,7 +25,9 @@ class ExoAnime4kPassesTest {
 
     @Test
     fun `按DESC切分并去掉指令行`() {
-        val passes = splitAnime4kPasses(synthetic)
+        val sections = readAnime4kPasses(synthetic)
+        val passes = sections.map { it.body }
+        assertEquals(listOf("MAIN"), sections.first().bindings)
         assertEquals(2, passes.size)
         // DESC 描述行与 //! 指令行都不该进体
         assertFalse(passes[0].contains("DESC"))
@@ -44,7 +46,7 @@ class ExoAnime4kPassesTest {
         assertEquals("conv2d_6_tf", anime4kFeatureName(6))
         assertEquals(
             listOf("conv2d_tf", "conv2d_1_tf", "conv2d_2_tf"),
-            anime4kRestoreFeatureNames(3),
+            List(3, ::anime4kFeatureName),
         )
     }
 
@@ -103,21 +105,10 @@ class ExoAnime4kPassesTest {
     }
 
     @Test
-    fun `合并体按实际引用扫出特征_单特征与全特征统一`() {
-        // 还原 S 的合并只采样最后一个特征 + 原图（点采样 _tex/_pos，非卷积的 _texOff）
-        val single = anime4kCombineFeatures(
-            "#define go(x) (conv2d_2_tf_tex(conv2d_2_tf_pos))\n" +
-                "vec4 hook() { return go(vec2(0.0)) + MAIN_tex(MAIN_pos); }",
-        )
-        assertEquals(listOf("conv2d_2_tf"), single)
-
-        // M 的合并采样全部 7 个（出现顺序打乱也按序号排）
-        val full = anime4kCombineFeatures(
-            "#define g_1 (conv2d_1_tf_tex(conv2d_1_tf_pos))\n" +
-                "#define g_0 (conv2d_tf_tex(conv2d_tf_pos))\n" +
-                "#define g_4 (conv2d_3_tf_tex(conv2d_3_tf_pos))\n" +
-                "vec4 hook() { return g_0 + g_1 + g_4; }",
-        )
-        assertEquals(listOf("conv2d_tf", "conv2d_1_tf", "conv2d_3_tf"), full)
+    fun `合并可以给卷积采样绑定像素步长`() {
+        val prologue = anime4kCombinePrologue(listOf("conv2d_tf"), includeOriginal = true, includeTexelOffsets = true)
+        assertTrue(prologue.contains("uniform vec2 uTexelSize;"))
+        assertTrue(prologue.contains("#define conv2d_tf_texOff(off)"))
+        assertTrue(prologue.contains("#define MAIN_texOff(off)"))
     }
 }

@@ -99,6 +99,7 @@ import lovehan1me.feature.danmaku.rememberDanmakuRenderOptions
 import lovehan1me.feature.danmaku.rememberDanmakuSession
 import lovehan1me.feature.video.CommentViewModel
 import lovehan1me.feature.video.VideoViewModel
+import lovehan1me.app.AppFeatureFactory
 import lovehan1me.app.sharedViewModel
 import lovehan1me.core.util.decodeComposeAsset
 import lovehan1me.core.util.image.ScreenshotCapturer
@@ -159,7 +160,9 @@ fun VideoRouteHostScreen(
     val uriHandler = LocalUriHandler.current
     val copyTextToClipboard = rememberCopyTextToClipboard()
     val shareText = rememberShareText()
-    val viewModel: VideoViewModel = sharedViewModel(::VideoViewModel)
+    val siteId = remember(route) { route.siteId ?: SiteIdentity.currentVideoSite.id }
+    val viewModel: VideoViewModel = sharedViewModel({ AppFeatureFactory.video(siteId) })
+    val videoKey = viewModel.keyFor(route.videoCode)
     val commentViewModel: CommentViewModel = sharedViewModel(::CommentViewModel)
     // A-1：会话起点 = 进详情页。用 remember 在组合阶段就 begin，确保后续的
     // 引擎同步构造与异步 fetch 的 marks 都落在同一会话内（此前 begin 在
@@ -484,7 +487,7 @@ fun VideoRouteHostScreen(
         if (route.videoCode == "-1") return
         val position = override ?: playbackController.state.value.engine.positionMs
         if (override == null && position <= 0L) return
-        scope.launch { DatabaseRepo.WatchHistory.updateProgress(route.videoCode, position) }
+        scope.launch { DatabaseRepo.WatchHistory.updateProgress(videoKey, position) }
     }
 
     // M5-3：播放中每 15 秒落一次进度。原实现只在 ON_PAUSE 写，进程被杀或崩溃就全丢；
@@ -578,7 +581,7 @@ fun VideoRouteHostScreen(
                             AppToast.error(getString(Res.string.fail_to_get_video_link))
                             uriHandler.openUri(getHanimeVideoLink(route.videoCode))
                         } else {
-                            val history = DatabaseRepo.WatchHistory.findBy(route.videoCode)
+                            val history = DatabaseRepo.WatchHistory.findBy(videoKey)
                             showResumeButton = SettingsRepository.allowResumePlayback &&
                                     (history?.progress ?: 0L) > 5_000L
                             // ⚠️ 这个开关必须真的拦起播位置：此前它只决定"从头播放"按钮显不显示，

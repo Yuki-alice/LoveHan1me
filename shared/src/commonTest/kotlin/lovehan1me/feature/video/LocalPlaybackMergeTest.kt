@@ -1,5 +1,6 @@
 package lovehan1me.feature.video
 
+import lovehan1me.core.domain.source.VideoKey
 import lovehan1me.core.domain.model.HanimeInfo
 import lovehan1me.core.domain.model.HanimeVideo
 import lovehan1me.core.domain.state.VideoLoadingState
@@ -20,7 +21,7 @@ import kotlin.test.assertTrue
 class LocalPlaybackMergeTest {
 
     private fun fakeStore(video: HanimeVideo?): VideoCacheStore = object : VideoCacheStore {
-        override fun load(videoCode: String): Flow<HanimeVideo?> = flowOf(video)
+        override fun load(key: VideoKey): Flow<HanimeVideo?> = flowOf(video)
     }
 
     private fun cachedVideo() = HanimeVideo(
