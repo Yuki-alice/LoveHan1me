@@ -78,8 +78,7 @@ sealed interface EchGateStatus {
  * ⇒ 不是证书问题。ECH 把真 SNI 塞进加密信封，外层只暴露 Cloudflare 的公共名。
  *
  * ## 平台运行时
- * - 桌面：jvm 侧的 `DesktopEchGateStarter` 拉起各 OS 的 Go 二进制
- *   （`echgate/build.sh` 产物）；
+ * - 桌面：`DesktopEchGateStarter` 启动随应用打包的 Rust 网关（`native/echgate`）；
  * - Android：`AndroidEchGateStarter`（`:app` 壳）驱动 gomobile 产物
  *   （`echgate/build-android.sh` → `app/libs/Echgate.aar`）进程内起服，
  *   与 iOS 共用同一份 `gate.Start`；

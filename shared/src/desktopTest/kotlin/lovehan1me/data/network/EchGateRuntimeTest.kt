@@ -14,55 +14,28 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * 桌面网关产物映射回归（纯逻辑，离线可跑）。
- *
- * 产物缺失的平台（未覆盖的架构）由 `currentArtifact()` 的资源存在性判定挡掉
- * ——那条要真机/真包，这里只钉 OS/架构 → 文件名的映射。
- */
 class EchGateArtifactTest {
-
     @Test
-    fun `windows-amd64 选新产物名`() {
-        assertEquals(
-            DesktopEchGateStarter.Artifact("/echgate-windows-amd64.exe", "echgate.exe"),
-            DesktopEchGateStarter.artifactNameFor("Windows 11", "amd64"),
-        )
+    fun `网关资源使用本机可执行文件名`() {
+        assertEquals("echgate.exe", DesktopEchGateStarter.executableName("Windows 11"))
+        assertEquals("echgate", DesktopEchGateStarter.executableName("Mac OS X"))
+        assertEquals("echgate", DesktopEchGateStarter.executableName("Linux"))
     }
 
     @Test
-    fun `windows-arm64 无产物`() {
-        assertNull(DesktopEchGateStarter.artifactNameFor("Windows 11", "aarch64"))
-    }
-
-    @Test
-    fun `mac-arm64`() {
-        assertEquals(
-            DesktopEchGateStarter.Artifact("/echgate-darwin-arm64", "echgate"),
-            DesktopEchGateStarter.artifactNameFor("Mac OS X", "aarch64"),
-        )
-    }
-
-    @Test
-    fun `mac-intel`() {
-        assertEquals(
-            DesktopEchGateStarter.Artifact("/echgate-darwin-amd64", "echgate"),
-            DesktopEchGateStarter.artifactNameFor("Mac OS X", "x86_64"),
-        )
-    }
-
-    @Test
-    fun `linux-amd64`() {
-        assertEquals(
-            DesktopEchGateStarter.Artifact("/echgate-linux-amd64", "echgate"),
-            DesktopEchGateStarter.artifactNameFor("Linux", "amd64"),
-        )
-    }
-
-    @Test
-    fun `未知平台无产物`() {
-        assertNull(DesktopEchGateStarter.artifactNameFor("SunOS", "sparc"))
-        assertNull(DesktopEchGateStarter.artifactNameFor("Linux", "arm"))
+    fun `只接受网关宣告的实际 IPv4 回环端口`() {
+        assertEquals(52_871, DesktopEchGateStarter.readyPort("LISTENING 127.0.0.1:52871"))
+        for (line in listOf(
+            "LISTENING 127.0.0.1:0",
+            "LISTENING 127.0.0.1:65536",
+            "LISTENING 127.0.0.1:123 extra",
+            "LISTENING 127.0.0.1:+123",
+            "LISTENING 0.0.0.0:123",
+            "LISTENING [::1]:123",
+            "LISTENING",
+        )) {
+            assertNull(DesktopEchGateStarter.readyPort(line), line)
+        }
     }
 }
 

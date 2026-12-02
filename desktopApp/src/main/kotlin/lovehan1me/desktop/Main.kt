@@ -264,13 +264,12 @@ fun main() {
                                     embedded = true,
                                 )
                             },
-                            // M5-5 / 阶段一⑩：CF 验证独立弹窗（CDP 可见窗口自动收割，
-                            // 本机无浏览器/失败/超时由窗口内转手动兜底；KCEF 已删除）。
+                            // 站点验证使用独立的原生 WebView 窗口。
                             cloudflare = { route ->
                                 CloudflareVerificationWindow(
                                     url = route.url,
                                     host = route.host,
-                                    onPassed = { onBack() },
+                                    onClose = { onBack() },
                                 )
                             },
                         ),

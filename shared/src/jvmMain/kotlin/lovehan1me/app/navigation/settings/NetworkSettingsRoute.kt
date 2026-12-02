@@ -117,6 +117,8 @@ import lovehan1me.data.network.egress.formatLines
 import lovehan1me.data.network.egress.recentEgressRows
 import lovehan1me.data.network.egress.title
 import lovehan1me.core.domain.state.WebsiteState
+import lovehan1me.core.domain.model.VideoSiteMirror
+import lovehan1me.site.SiteCatalog
 import lovehan1me.site.SiteSwitcher
 import lovehan1me.ui.component.ConfirmDialog
 import lovehan1me.feature.settings.DelayResultUi
@@ -709,11 +711,13 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
                 // 按钮原地打转（详见 SiteSwitcher.switchTo 的注释）。
                 SiteSwitcher.switchTo(
                     domain = pendingDomainValue.ifEmpty { SettingsRepository.domainName },
-                    mirror = SiteSwitcher.MirrorSettings(
-                        useCustomMirrorSite = pendingUseCustomMirrorSite,
-                        customMirrorSite = pendingCustomMirrorSite,
-                        appendCustomMirrorPath = pendingAppendCustomMirrorPath,
-                    ),
+                    mirror = if (pendingDomainValue.isBlank() ||
+                        SiteCatalog.forDomain(pendingDomainValue)?.id == SiteCatalog.forDomain(SettingsRepository.domainName)?.id
+                    ) {
+                        VideoSiteMirror(pendingUseCustomMirrorSite, pendingCustomMirrorSite, pendingAppendCustomMirrorPath)
+                    } else {
+                        null
+                    },
                     onBeforeRecompose = { showDomainRestartConfirm = false },
                 )
             }

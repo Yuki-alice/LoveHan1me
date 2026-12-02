@@ -8,8 +8,7 @@ import java.io.File
 /**
  * Desktop actual：缓存目录固定在用户主目录下；拦截器保持 null——CF 恢复不走
  * OkHttp 拦截器，改由共享 [CloudflareChallenges] 总线触发验证窗口
- * （`platformScreens.cloudflare` 槽位 → `CloudflareVerificationWindow`，
- * 求解走 `CloudflareCdp` 驱动本机 Chrome/Edge）。
+ * （`platformScreens.cloudflare` 槽位打开独立的 Wry 窗口）。
  */
 actual fun httpCacheDirectory(): File {
     val dir = File(System.getProperty("user.home"), ".lovehan1me/http_cache")

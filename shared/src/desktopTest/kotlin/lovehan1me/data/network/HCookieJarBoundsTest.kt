@@ -1,5 +1,7 @@
 package lovehan1me.data.network
 
+import lovehan1me.core.domain.model.AccountSession
+import lovehan1me.site.SiteCatalog
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -88,7 +90,7 @@ class HCookieJarBoundsTest {
     // 与 CommentParserTest 内的同名类区分：嵌套 + 后缀。
     private class BoundTestStore : SettingsStore {
         private val state = MutableStateFlow(
-            AppSettings(loginCookie = "hanime1_session=AAA; XSRF-TOKEN=BBB"),
+            AppSettings(accountSessions = mapOf(SiteCatalog.HANIME_ACCOUNT_SCOPE to AccountSession(cookie = "hanime1_session=AAA; XSRF-TOKEN=BBB"))),
         )
         override val settings: StateFlow<AppSettings> = state
         override suspend fun update(transform: (AppSettings) -> AppSettings) {

@@ -1,5 +1,6 @@
 package lovehan1me.data.network
 
+import lovehan1me.core.domain.source.SiteId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -17,8 +18,6 @@ import lovehan1me.data.network.egress.NoRouteException
 import lovehan1me.data.network.egress.RouteId
 import lovehan1me.data.network.egress.RouteRegistry
 import lovehan1me.data.network.interceptor.EchGateInterceptor
-import okhttp3.Call
-import okhttp3.Connection
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -29,7 +28,6 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import java.io.IOException
 import java.net.SocketException
-import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -66,40 +64,42 @@ class EchGateInterceptorTest {
     }
 
     private class RecordingChain(
-        private var req: Request,
-        private val canceled: Boolean = false,
+        request: Request,
+        canceled: Boolean = false,
         private val handler: (Request) -> Response,
-    ) : Interceptor.Chain {
+    ) : Interceptor.Chain by inMemoryChain(request, canceled) {
         val seen = mutableListOf<Request>()
-        override fun request(): Request = req
         override fun proceed(request: Request): Response {
             seen += request
             return handler(request)
         }
-
-        // 真 Call（只借它的取消态，不执行）：canceled=true 时先 cancel，
-        // 执行器据此判定"调用方主动取消"，不喂熔断器。
-        private val backingCall: Call by lazy {
-            OkHttpClient().newCall(req).also { if (canceled) it.cancel() }
-        }
-        override fun call(): Call = backingCall
-        override fun connection(): Connection = throw UnsupportedOperationException()
-        override fun connectTimeoutMillis(): Int = 10_000
-        override fun withConnectTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun readTimeoutMillis(): Int = 10_000
-        override fun withReadTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
-        override fun writeTimeoutMillis(): Int = 10_000
-        override fun withWriteTimeout(timeout: Int, unit: TimeUnit): Interceptor.Chain = this
     }
 
-    private fun textResponse(request: Request, code: Int, body: String): Response =
-        Response.Builder()
-            .request(request)
-            .protocol(Protocol.HTTP_1_1)
-            .code(code)
-            .message("test")
-            .body(body.toResponseBody("text/plain".toMediaType()))
-            .build()
+    private companion object {
+        fun inMemoryChain(request: Request, canceled: Boolean): Interceptor.Chain {
+            lateinit var delegate: Interceptor.Chain
+            val call = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    delegate = chain
+                    textResponse(chain.request(), 200, "")
+                }
+                .addInterceptor { error("RecordingChain must handle the test request") }
+                .build()
+                .newCall(request)
+            call.execute().close()
+            if (canceled) call.cancel()
+            return delegate
+        }
+
+        fun textResponse(request: Request, code: Int, body: String): Response =
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message("test")
+                .body(body.toResponseBody("text/plain".toMediaType()))
+                .build()
+    }
 
     /** 配 Direct 档：排除宿主机系统代理的干扰，"无代理"必须显式建立（见 403 用例注释）。 */
     private fun withNoProxy(block: () -> Unit) {
@@ -185,7 +185,7 @@ class EchGateInterceptorTest {
     fun `Cookie按原域名注入`() {
         install()
         runBlocking {
-            SettingsRepository.update { it.copy(loginCookie = "session=abc") }
+            SettingsRepository.updateAccountSession(SiteId.Hanime1) { it.copy(cookie = "session=abc") }
         }
         EchGate.publish(EchGateStatus.Running(18080))
         try {
@@ -200,7 +200,7 @@ class EchGateInterceptorTest {
             assertTrue(cookie?.contains("session=abc") == true, "Cookie 应按原域名注入，实际=$cookie")
         } finally {
             EchGate.publish(EchGateStatus.Idle)
-            runBlocking { SettingsRepository.update { it.copy(loginCookie = "") } }
+            runBlocking { SettingsRepository.updateAccountSession(SiteId.Hanime1) { it.copy(cookie = "") } }
         }
     }
 
@@ -208,7 +208,7 @@ class EchGateInterceptorTest {
     fun `图片链不把站点登录态发给图床`() {
         install()
         runBlocking {
-            SettingsRepository.update { it.copy(loginCookie = "session=abc") }
+            SettingsRepository.updateAccountSession(SiteId.Hanime1) { it.copy(cookie = "session=abc") }
         }
         EchGate.publish(EchGateStatus.Running(18080))
         try {
@@ -224,7 +224,7 @@ class EchGateInterceptorTest {
             assertNull(cookie, "图片链必须关掉站点 Cookie 注入，实际=$cookie")
         } finally {
             EchGate.publish(EchGateStatus.Idle)
-            runBlocking { SettingsRepository.update { it.copy(loginCookie = "") } }
+            runBlocking { SettingsRepository.updateAccountSession(SiteId.Hanime1) { it.copy(cookie = "") } }
         }
     }
 

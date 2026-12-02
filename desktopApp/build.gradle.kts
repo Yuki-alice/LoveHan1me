@@ -20,7 +20,6 @@ dependencies {
     implementation(libs.coil.network.ktor3)
     // coil-compose-core 的 AsyncImage 必须显式传 imageLoader；带默认 imageLoader / 单例注册的
     // API 在 coil-compose 完整构件里（desktop 需 setSingletonImageLoaderFactory 才能用网络组件）。
-    // 版本跟 coil3Kmp 走版本目录（勿用 libs.coil.compose，那是 :app 的 3.4.0），升降级只改一处。
     implementation(libs.coil.compose.full)
     // P4：ksoup 统一走版本目录（P3a 曾硬编码同坐标）
     implementation(libs.ksoup)
@@ -64,5 +63,65 @@ compose.desktop {
 afterEvaluate {
     tasks.findByName("run")?.let { task ->
         (task as org.gradle.api.tasks.JavaExec).jvmArgs("-Dlovehan1me.debug=true")
+    }
+}
+
+// Build both native helpers for the desktop distribution's host.
+val desktopIsWindows = providers.systemProperty("os.name").get().startsWith("Windows", ignoreCase = true)
+val verificationCrate = rootProject.layout.projectDirectory.dir("native/site-verification")
+val verificationTarget = layout.buildDirectory.dir("native/site-verification")
+val verificationExecutableName = if (desktopIsWindows) "site-verification.exe" else "site-verification"
+val verificationExecutable = verificationTarget.map { it.file("release/$verificationExecutableName") }
+val desktopCargo = providers.gradleProperty("desktopCargo")
+    .orElse(providers.gradleProperty("siteVerificationCargo"))
+    .orElse(providers.environmentVariable("CARGO"))
+    .orElse("cargo")
+
+val buildSiteVerification = tasks.register<Exec>("buildSiteVerification") {
+    inputs.files(
+        verificationCrate.file("Cargo.toml"),
+        verificationCrate.file("Cargo.lock"),
+        verificationCrate.dir("src"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("cargo", desktopCargo)
+    outputs.file(verificationExecutable)
+
+    commandLine(
+        desktopCargo.get(),
+        "build", "--locked", "--release",
+        "--manifest-path", verificationCrate.file("Cargo.toml").asFile.absolutePath,
+        "--target-dir", verificationTarget.get().asFile.absolutePath,
+    )
+}
+
+val gatewayCrate = rootProject.layout.projectDirectory.dir("native/echgate")
+val gatewayTarget = layout.buildDirectory.dir("native/echgate")
+val gatewayExecutableName = if (desktopIsWindows) "echgate.exe" else "echgate"
+val gatewayExecutable = gatewayTarget.map { it.file("release/$gatewayExecutableName") }
+
+val buildEchGate = tasks.register<Exec>("buildEchGate") {
+    inputs.files(
+        gatewayCrate.file("Cargo.toml"),
+        gatewayCrate.file("Cargo.lock"),
+        gatewayCrate.dir("src"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.property("cargo", desktopCargo)
+    outputs.file(gatewayExecutable)
+
+    commandLine(
+        desktopCargo.get(),
+        "build", "--locked", "--release",
+        "--manifest-path", gatewayCrate.file("Cargo.toml").asFile.absolutePath,
+        "--target-dir", gatewayTarget.get().asFile.absolutePath,
+    )
+}
+
+tasks.processResources {
+    dependsOn(buildSiteVerification, buildEchGate)
+    from(gatewayExecutable) {
+        into("native/echgate")
+    }
+    from(verificationExecutable) {
+        into("native/site-verification")
     }
 }

@@ -13,7 +13,7 @@ package lovehan1me.data.network
 object EchGateContract {
 
     /**
-     * 就绪行前缀。网关先经 DoH 取 ECH 公钥配置，成功后才打印这一行并开始监听；
+     * 就绪行前缀。桌面网关绑定回环端口后，在这一行报告实际监听地址；
      * 应用侧靠它把「已 spawn」与「真能收流量」分开。
      */
     const val READY_PREFIX = "LISTENING"
@@ -27,7 +27,7 @@ object EchGateContract {
     /** 上游 IP 种子列表（逗号分隔）：网关自己解析会撞上被污染的系统 DNS。 */
     const val FLAG_IP_LIST = "--ip-list"
 
-    /** 只有这些域名才配用 CF IP + ECH，其余按 CNAME / 普通 TLS 走。 */
+    /** 启用 ECH 的站点域名列表，其余媒体和图片域名按普通 TLS 处理。 */
     const val FLAG_CF_HOSTS = "--cf-hosts"
 
     /** ECH 公钥配置的磁盘缓存目录；没有它每次都要先等一次 DoH 往返才 listen。 */
@@ -43,8 +43,7 @@ object EchGateContract {
     /**
      * 上游超时（B4-3a/F15，Go `time.Duration` 写法，如 `20s`）。
      *
-     * 注意这是**上游整单预算**（拨号 + 取数），不是单纯建连超时
-     * （见 Go `Config.TimeoutMs` / `connTimeout` 的用法）。
+     * 桌面端用于等待连接与响应头，也单独限制流式响应的读空闲时间。
      */
     const val FLAG_TIMEOUT = "--timeout"
 

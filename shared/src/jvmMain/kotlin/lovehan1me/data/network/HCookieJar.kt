@@ -27,7 +27,7 @@ class HCookieJar : CookieJar {
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val host = url.host
-        val loginCookies = CookieString(SettingsRepository.current.loginCookie).toLoginCookieList(host)
+        val loginCookies = CookieString(SettingsRepository.loginCookieFor(host)).toLoginCookieList(host)
         // cf_clearance 只认持久化那一份：它由验证窗写入、由 403 作废。内存里再留一份就会
         // 绕过失效逻辑，让请求一直拿着死钥匙撞 403（表现即"验证过了还是不行"）。
         val cookies = mutableListOf<Cookie>()
@@ -74,7 +74,7 @@ class HCookieJar : CookieJar {
         //  session 系照漏不误 —— 这正是此前"单名不爆、总量爆"。）
         // 现按名对账：响应带了谁就信谁的（服务端旋转优先），没带的用 DataStore 补一份；
         // 两种来源各 key 至多一份，存储侧从此有界。
-        val loginCookies = CookieString(SettingsRepository.current.loginCookie).toLoginCookieList(url.host)
+        val loginCookies = CookieString(SettingsRepository.loginCookieFor(url.host)).toLoginCookieList(url.host)
         val loginNames = loginCookies.mapTo(HashSet()) { it.name }
         val carried = cookies.filter { it.name in loginNames }.mapTo(HashSet(), ::cookieKey)
         merged.removeAll { it.name in loginNames && cookieKey(it) !in carried }

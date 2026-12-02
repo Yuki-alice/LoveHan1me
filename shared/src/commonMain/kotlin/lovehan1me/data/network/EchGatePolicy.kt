@@ -7,7 +7,7 @@ import io.ktor.http.Url
 /**
  * 本地 ECH 网关的改写策略（三端共享的唯一判定）。
  *
- * 约定与 `echgate` Go 网关配套：
+ * 约定与 `echgate` 网关配套：
  * `GET https://host/path?q` → `GET http://127.0.0.1:<port>/path?q` + `X-Ech-Target: host`。
  *
  * 放行（返回 null = 不经网关，原样直连），网关没运行（port <= 0）自然全放行：

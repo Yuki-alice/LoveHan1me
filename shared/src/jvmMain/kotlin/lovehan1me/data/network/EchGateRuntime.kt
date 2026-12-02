@@ -133,7 +133,7 @@ object EchGateRuntime {
             LogUtil.w(TAG, "当前平台无 ECH 网关运行时，直连降级（代理/内置 hosts 兜底）")
             return false
         }
-        // 起服全放后台：上手探路（桌面解包/探测，Android 首次 DoH）最坏数秒，
+        // 起服全放后台：桌面需要解包并启动子进程，Android 需要首次 DoH，
         // 绝不能 block 调用线程（桌面调用点就是 EDT）。
         EchGate.publish(EchGateStatus.Starting)
         thread(start = true, isDaemon = true, name = "echgate-start") {
@@ -174,7 +174,7 @@ object EchGateRuntime {
      * **起服尾段的原子收尾**：只有状态仍是 [EchGateStatus.Starting] 时才落 [EchGateStatus.Running]。
      *
      * ## 为什么需要它
-     * 起服是长阻塞的（桌面要探测上游 IP，Android 首次 DoH 最长 15 秒）。用户完全可能在这段
+     * 起服期间（桌面等待子进程绑定端口，Android 首次 DoH 最长 15 秒），用户可能在这段
      * 窗口里关掉开关 —— 那时门面已落 [EchGateStatus.Stopped]，而起服器手里却攥着一个**已经起好**
      * 的运行时。**无条件 publish [EchGateStatus.Running] 会把"开关已关"覆盖成"正在运行"**，
      * 留下设置页与实际不一致的假就绪，且 Go 侧监听与 goroutine 会常驻到进程退出。

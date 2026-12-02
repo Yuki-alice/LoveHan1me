@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodedPath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -30,6 +31,21 @@ private class BaseUrlTestStore : SettingsStore {
  * 一旦有人把 baseUrl 改回构造期快照，本用例立刻变红。
  */
 class HanimeServiceBaseUrlTest {
+
+    @Test
+    fun explicitEndpointIsUsedForSearchAndVideoDetails() = runBlocking {
+        val engine = MockEngine { respond("", HttpStatusCode.OK) }
+        HttpClient(engine).use { client ->
+            val service = HanimeBaseService(client)
+            service.getHanimeSearchResult(query = "query", baseUrl = "https://av.example/edge/")
+            service.getHanimeVideo("video", baseUrl = "https://av.example/edge/")
+        }
+
+        assertEquals(listOf("av.example", "av.example"), engine.requestHistory.map { it.url.host })
+        assertEquals(listOf("/edge/search", "/edge/watch"), engine.requestHistory.map { it.url.encodedPath })
+        assertEquals("query", engine.requestHistory[0].url.parameters["query"])
+        assertEquals("video", engine.requestHistory[1].url.parameters["v"])
+    }
 
     @Test
     fun `同一个 service 实例切站后请求打到新站`() = runBlocking {

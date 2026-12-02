@@ -1,0 +1,11 @@
+[package]
+name = "site-verification"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+tao = "=0.38.0"
+url = "=2.5.9"
+wry = { version = "=0.58.2", default-features = false, features = ["os-webview"] }
