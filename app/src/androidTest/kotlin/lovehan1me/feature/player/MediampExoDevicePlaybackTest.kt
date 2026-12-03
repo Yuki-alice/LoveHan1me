@@ -9,6 +9,7 @@ import lovehan1me.data.network.defaultPlayerNetworkConfig
 import lovehan1me.video.contract.VideoEnhancementLevels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.time.Duration.Companion.seconds
@@ -23,6 +24,33 @@ class MediampExoDevicePlaybackTest {
 
     private val bipbopTs =
         "https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8"
+
+    @Test
+    fun mediaTransportPlaysOriginalMp4Url() = playSmokeFixture("mediaSmokeUrl")
+
+    @Test
+    fun mediaTransportPlaysOriginalHlsUrl() = playSmokeFixture("mediaHlsSmokeUrl")
+
+    private fun playSmokeFixture(argument: String) = runBlocking {
+        val url = InstrumentationRegistry.getArguments().getString(argument)
+        assumeTrue(!url.isNullOrBlank())
+        val engine = MediampExoPlaybackEngine(
+            context = InstrumentationRegistry.getInstrumentation().targetContext,
+            network = defaultPlayerNetworkConfig(),
+        )
+        try {
+            engine.load(PlaybackRequest(uri = requireNotNull(url), playWhenReady = true))
+            val progressed = withTimeoutOrNull(25.seconds) {
+                while (engine.state.value.positionMs < 1_000L &&
+                    engine.state.value.phase != PlaybackPhase.Error
+                ) delay(100L)
+                engine.state.value.positionMs >= 1_000L
+            } ?: false
+            assertTrue("Playback did not reach 1s at the supplied URL: ${engine.state.value}", progressed)
+        } finally {
+            engine.release()
+        }
+    }
 
     @Test
     fun mediampExoPlaysPublicHls() = runBlocking {

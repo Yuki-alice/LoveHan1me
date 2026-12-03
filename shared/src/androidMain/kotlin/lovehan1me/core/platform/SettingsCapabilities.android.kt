@@ -34,6 +34,6 @@ actual fun playerPlatformCapabilities(): PlayerPlatformCapabilities =
         fullscreen = true,
         brightness = true,
         pipMode = true,
-        gateRewrite = true,
+        gateRewrite = false,
         mediaProxy = false,
     )

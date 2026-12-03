@@ -36,6 +36,7 @@ retrofit = "3.0.0"
 converterSerialization = "1.0.0"
 coil = "2.7.0"
 okhttp = "5.5.1"
+conscrypt = "2.8.0"
 testJunit = "1.3.0"
 testRunner = "1.7.0"
 guava = "33.6.0-android"
@@ -126,6 +127,8 @@ jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
 converter-serialization = { group = "com.jakewharton.retrofit", name = "retrofit2-kotlinx-serialization-converter", version.ref = "converterSerialization" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+conscrypt-android = { module = "org.conscrypt:conscrypt-android", version.ref = "conscrypt" }
+conscrypt-desktop = { module = "org.conscrypt:conscrypt-openjdk-uber", version.ref = "conscrypt" }
 okhttp-dns-over-https = { group = "com.squareup.okhttp3", name = "okhttp-dnsoverhttps", version.ref = "okhttp" }
 
 # Pic
@@ -138,6 +141,7 @@ test-runner = { group = "androidx.test", name = "runner", version.ref = "testRun
 media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "exoplayer" }
 media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "exoplayer" }
 # 阶段一② Exo 超分：GlEffect/SingleFrameGlShaderProgram 在独立的 media3-effect 产物里（与 exoplayer 同版本对齐）
+media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "exoplayer" }
 media3-effect = { group = "androidx.media3", name = "media3-effect", version.ref = "exoplayer" }
 # Gate3-P6：`mpv-lib`（com.github.abdallahmehiz:mpv-android）已删——Android mpv 内核砍掉。
 # 桌面仍走 mediamp 的 mpv（mediamp-mpv-desktop / -runtime，见下方 M3 组）。

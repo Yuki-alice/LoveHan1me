@@ -326,10 +326,10 @@ object SettingsRepository : SettingsStore {
      * 桌面 CDP / 桌面手动粘贴 / Android WebView / iOS WKWebView 四条成功路径自动共用
      * 同一套重试语义（等信号的请求见 `NetworkRepo.ioRequest`）。
      */
-    suspend fun setCloudFlareCookie(host: String, value: String) {
+    suspend fun setCloudFlareCookie(host: String, value: String, verificationEgress: String? = null) {
         val key = host.lowercase()
         update { it.copy(cfCookies = it.cfCookies + (key to value)) }
-        CloudflareChallenges.passed(key)
+        CloudflareChallenges.passed(key, verificationEgress)
     }
 
     /**

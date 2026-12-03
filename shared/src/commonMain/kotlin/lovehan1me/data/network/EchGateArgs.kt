@@ -5,7 +5,7 @@ import lovehan1me.data.SettingsRepository
 /**
  * 网关启动参数的生效值（B4-3a/F15）。
  *
- * 三端（桌面 spawn 参数 / Android、iOS gomobile 入口）都该用同一份判定，
+ * 三端（桌面启动参数及移动端 Rust 入口）都该用同一份判定，
  * 平台只负责把结果传下去 —— 与 `echGateUpstreamProxy()` 的既有约定一致。
  *
  * 全部可选：用户没填就走网关默认值（零行为变化）；填了才透传。
@@ -19,14 +19,6 @@ const val ECH_GATE_TIMEOUT_SEC_DEFAULT = 15
 /** 上游超时秒的用户可调范围（拨号 + 取数的整单预算；太小会误杀慢流）。 */
 const val ECH_GATE_TIMEOUT_SEC_MIN = 5
 const val ECH_GATE_TIMEOUT_SEC_MAX = 120
-
-/**
- * 网关取 ECH 配置的 DoH 端点默认值（= 网关 `--doh` 默认值，改它等于改跨进程协议的默认值）。
- *
- * JSON 端点（`/resolve`）：移动端 `StartFlat` 的 `dohURL` 形参不能留空，
- * 用户没覆盖时由各端填这个（桌面走 CLI，可直接省略该 flag）。
- */
-const val ECH_GATE_DOH_URL_DEFAULT = "https://dns.alidns.com/resolve"
 
 /** 生效的上游超时秒：坏数据钳回范围，设置未就绪回默认（判定永远不能成为请求失败的原因）。 */
 fun echGateTimeoutSec(): Int =

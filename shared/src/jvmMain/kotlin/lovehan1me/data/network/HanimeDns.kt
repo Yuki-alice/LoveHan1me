@@ -228,6 +228,9 @@ class HanimeDns : Dns {
     private fun resolveStaticIps(): List<String> =
         resolveCustomIps()?.takeIf { it.isNotEmpty() } ?: cloudFlareIps
 
+    internal fun echFallbackAddresses(host: String): List<InetAddress> =
+        host.toAddresses(resolveStaticIps())
+
     private fun String.toAddresses(ips: List<String>): List<InetAddress> = ips.map {
         InetAddress.getByAddress(this, InetAddress.getByName(it).address)
     }

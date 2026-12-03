@@ -1,7 +1,7 @@
 package lovehan1me.data.network
 
 import lovehan1me.data.network.egress.EgressPurpose
-import lovehan1me.data.network.interceptor.EchGateInterceptor
+import lovehan1me.data.network.interceptor.DirectEchInterceptor
 import lovehan1me.data.network.interceptor.GetchuInterceptor
 import lovehan1me.data.network.interceptor.RetryInterceptor
 import lovehan1me.data.network.interceptor.UrlLoggingInterceptor
@@ -35,28 +35,21 @@ object ServiceCreator {
 
     private val dns = HanimeDns.SHARED
 
-    /**
-     * 网关未运行时它自己放行直连，所以常驻拦截器列表是安全的
-     * （见 [EchGateInterceptor] 的说明）。
-     *
-     * 各链按职责配用途（决定调度预算档位，见 [EgressPurpose]）：浏览/getchu = Api，
-     * 下载 = Download。调用方可用 `request.tag(EgressPurpose::class.java)` 覆盖单次。
-     */
-    private val apiGateInterceptor = EchGateInterceptor(defaultPurpose = EgressPurpose.Api)
-
-    private val downloadGateInterceptor = EchGateInterceptor(defaultPurpose = EgressPurpose.Download)
+    // The call can override the default purpose using an EgressPurpose request tag.
+    private val apiEchInterceptor = DirectEchInterceptor(EgressPurpose.Api)
+    private val downloadEchInterceptor = DirectEchInterceptor(EgressPurpose.Download)
 
     /**
      * 传输层重试（幂等方法 + 连接类异常），见 [RetryInterceptor]。
      *
-     * 放在每条链的**最外层**：重试要重跑整条链（含网关改写与 UA 覆盖），
+     * 放在每条链的**最外层**：重试要重跑整条链（含选路与 UA 覆盖），
      * 而不是只重放最内层的网络调用。无状态，三个客户端共用一个实例。
      */
     private val retryInterceptor = RetryInterceptor()
 
     /**
      * 三个客户端只依赖不随设置变化的参数（超时 / 协议 / 缓存目录）。出口判定
-     * （DNS、代理、网关）、UA、Cookie 全部在拦截器里每请求读取实时设置，
+     * （DNS、代理、ECH）、UA、Cookie 全部在拦截器里每请求读取实时设置，
      * 所以它们是**稳定单例**：改任何网络设置都不需要重建。
      */
     val hClient: OkHttpClient = buildHClient()
@@ -88,6 +81,7 @@ object ServiceCreator {
      * 与下载不受影响——`NetworkChangeReactionsTest` 把这条假设固定住，防升级语义漂移。
      */
     fun evictConnectionPools() {
+        JvmEchTransport.reset()
         hClient.connectionPool.evictAll()
         getchuClient.connectionPool.evictAll()
         downloadClient.connectionPool.evictAll()
@@ -96,6 +90,17 @@ object ServiceCreator {
         extraPoolEvictors.forEach { runCatching { it() } }
         // CDN 链（封面 / 图片）的池是另一组派生实例，见 CdnFetchClient。
         evictCdnConnectionPools()
+    }
+
+    internal val mediaClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .dns(dns)
+            .proxySelector(HanimeProxySelector.SHARED)
+            .addInterceptor(DirectEchInterceptor(EgressPurpose.Video))
+            .build()
+            .also { client -> registerConnectionPoolEvictor { client.connectionPool.evictAll() } }
     }
 
     private fun buildGetchuClient(): OkHttpClient {
@@ -107,8 +112,7 @@ object ServiceCreator {
             .addInterceptor(retryInterceptor)
             .addInterceptor(UrlLoggingInterceptor())
             .addInterceptor(GetchuInterceptor())
-            // getchu 同样可能被 SNI 阻断：网关未运行时放行零开销，运行时走普通 TLS 策略。
-            .addInterceptor(apiGateInterceptor)
+            .addInterceptor(apiEchInterceptor)
             .cookieJar(CookieJar.NO_COOKIES)
             .proxySelector(HanimeProxySelector.SHARED)
             .dns(dns)
@@ -123,9 +127,8 @@ object ServiceCreator {
             // UNLIMITED 同语义；连接阶段由 connect 5s + Retry 总预算兜底。
             .addInterceptor(retryInterceptor)
             .addInterceptor(UserAgentInterceptor)
-            // 视频直链同样被 SNI 阻断（CDN77 走网关 CNAME 策略）：下载必须与浏览同出口。
-            // 失败时 EchGateInterceptor 自己回退直连，不会把下载卡死在网关上。
-            .addInterceptor(downloadGateInterceptor)
+            .addInterceptor(downloadEchInterceptor)
+            .cookieJar(HCookieJar())
             // 与浏览同一出口：站点直连被重置时，"能看不能下"就是代理没跟过来
             .proxySelector(HanimeProxySelector.SHARED)
             .dns(dns)
@@ -147,13 +150,12 @@ object ServiceCreator {
             .addInterceptor(retryInterceptor)
             .addInterceptor(UserAgentInterceptor)
             .addInterceptor(UrlLoggingInterceptor())
-            // 放在日志之后：日志记录的是改写前的真实 URL，排查时才有意义。
-            .addInterceptor(apiGateInterceptor)
+            .addInterceptor(apiEchInterceptor)
             .cache(cache)
             .cookieJar(HCookieJar())
             .proxySelector(HanimeProxySelector.SHARED)
             .dns(dns)
-        createCloudflareInterceptor()?.let { builder.addInterceptor(it) }
+        createCloudflareInterceptor()?.let { builder.addNetworkInterceptor(it) }
         return builder.build()
     }
 

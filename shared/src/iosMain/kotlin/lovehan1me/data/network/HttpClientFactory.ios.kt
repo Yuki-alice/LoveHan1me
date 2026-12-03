@@ -1,7 +1,6 @@
 package lovehan1me.data.network
 
 import io.ktor.client.HttpClient
-import lovehan1me.data.network.egress.EgressPurpose
 
 /**
  * iOS Darwin 工厂（Phase 3 超时对齐 JVM 档位）。
@@ -14,7 +13,7 @@ import lovehan1me.data.network.egress.EgressPurpose
  * 装配细节（ECH/Cookie/重试/会话钩子）统一在 [createIosTransport]（网络优化 1.1）。
  */
 actual fun createHanimeHttpClient(): HttpClient = createIosTransport(
-    purpose = EgressPurpose.Api,
+
     requestTimeoutMillis = 60_000,
     connectTimeoutMillis = 15_000,
     socketTimeoutMillis = 30_000,
@@ -22,7 +21,7 @@ actual fun createHanimeHttpClient(): HttpClient = createIosTransport(
 )
 
 actual fun createGetchuHttpClient(): HttpClient = createIosTransport(
-    purpose = EgressPurpose.Api,
+
     requestTimeoutMillis = 60_000,
     connectTimeoutMillis = 15_000,
     socketTimeoutMillis = 30_000,
@@ -30,8 +29,8 @@ actual fun createGetchuHttpClient(): HttpClient = createIosTransport(
 )
 
 actual fun createPlainHttpClient(): HttpClient = createIosTransport(
-    purpose = EgressPurpose.Api,
-    withEchGate = false,
+
+    useAppProxy = false,
     withCookies = false,
     requestTimeoutMillis = 15_000,
 )

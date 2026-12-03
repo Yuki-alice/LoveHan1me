@@ -37,3 +37,28 @@ fun toDownloadCountLimitPrettyString(noLimitText: String, value: Int): String {
 fun toDownloadSpeedPrettyString(noLimitText: String, bytesPerSecond: Long): String {
     return if (bytesPerSecond <= 0L) noLimitText else bytesPerSecond.formatFileSize() + "/s"
 }
+
+internal fun normalizeCustomMirrorSite(url: String): String? {
+    val trimmed = url.trim().trimEnd('/')
+    val uri = SimpleUri(trimmed)
+    if (uri.scheme != "https" || uri.host.isNullOrBlank()) return null
+    if (uri.query.isNotEmpty() || uri.fragment.isNotEmpty()) return null
+    return url.trim()
+}
+
+/** A lenient parser shared by site settings and mirror validation. */
+internal class SimpleUri(url: String) {
+    private val beforeFragment = url.substringBefore('#')
+    val fragment: String = url.substringAfter('#', "")
+    val query: String = beforeFragment.substringAfter('?', "")
+    private val beforeQuery = beforeFragment.substringBefore('?')
+    private val schemeCandidate = beforeQuery.substringBefore("://", missingDelimiterValue = "")
+    val scheme: String? = schemeCandidate.takeIf { it.isNotEmpty() && it.length < beforeQuery.length }?.lowercase()
+    private val afterScheme = if (scheme != null) beforeQuery.substringAfter("://") else beforeQuery
+    val authority: String = afterScheme.substringBefore('/')
+    val host: String? = authority
+        .substringAfterLast('@', authority)
+        .substringBefore(':')
+        .takeIf { it.isNotBlank() }
+        ?.lowercase()
+}

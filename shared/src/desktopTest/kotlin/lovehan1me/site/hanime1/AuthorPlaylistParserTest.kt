@@ -6,29 +6,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import lovehan1me.core.domain.state.PageLoadingState
 import lovehan1me.core.domain.state.WebsiteState
+import org.junit.Assume.assumeTrue
 
-/**
- * G2-1b-2：作者/系列解析回归（夹具 `.workbuddy/g2b2_*.html`，gitignore 不入库）。
- *
- * 夹具缺失时跳过（换机器 clone 下来本来就没有），与 `JavchuHomePageParseTest` 同一约定。
- * 夹具用 `SitePageCaptureLiveTest` 重抓。
- */
+internal fun readSiteSnapshot(name: String): String {
+    val directory = System.getenv("HAN1ME_PARSER_FIXTURES_DIR")?.takeIf(String::isNotBlank)
+    val fixture = directory?.let { File(it, name) }
+    assumeTrue("Set HAN1ME_PARSER_FIXTURES_DIR to a directory containing $name", fixture?.isFile == true)
+    return requireNotNull(fixture).readText()
+}
+
+/** 作者和系列清单页的外部快照回归。 */
 class AuthorPlaylistParserTest {
-
-    private fun fixture(name: String): String? {
-        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-        while (dir != null) {
-            val candidate = File(dir, ".workbuddy/$name")
-            if (candidate.isFile) return candidate.readText()
-            dir = dir.parentFile
-        }
-        println("[skip] 未找到 .workbuddy/$name —— 跳过作者/系列解析回归")
-        return null
-    }
-
     @Test
     fun `作者首页头部与近期作品`() {
-        val html = fixture("g2b2_user.html") ?: return
+        val html = readSiteSnapshot("g2b2_user.html")
         val page = Parser.authorPage("367299", html) as? WebsiteState.Success
             ?: error("作者页解析失败")
         val header = page.info.header
@@ -44,7 +35,7 @@ class AuthorPlaylistParserTest {
 
     @Test
     fun `作者首页含清单preview区`() {
-        val html = fixture("g2b2_user_367290.html") ?: return
+        val html = readSiteSnapshot("g2b2_user_367290.html")
         val page = Parser.authorPage("367290", html) as? WebsiteState.Success
             ?: error("作者页解析失败")
         assertEquals("ばにぃうぉ～か～", page.info.header.name)
@@ -57,7 +48,7 @@ class AuthorPlaylistParserTest {
 
     @Test
     fun `作者全部作品与分页`() {
-        val html = fixture("g2b2_user_uploaded.html") ?: return
+        val html = readSiteSnapshot("g2b2_user_uploaded.html")
         val state = Parser.authorVideosPage(html) as? PageLoadingState.Success
             ?: error("作者作品页解析失败")
         assertTrue(state.info.size >= 30, "单页作品数=${state.info.size}")
@@ -66,7 +57,7 @@ class AuthorPlaylistParserTest {
 
     @Test
     fun `作者系列清单一览`() {
-        val html = fixture("g2b2_user_playlists.html") ?: return
+        val html = readSiteSnapshot("g2b2_user_playlists.html")
         val state = Parser.authorPlaylistsPage(html) as? PageLoadingState.Success
             ?: error("作者清单一览解析失败")
         val summaries = state.info.summaries
@@ -79,7 +70,7 @@ class AuthorPlaylistParserTest {
 
     @Test
     fun `独立系列清单页`() {
-        val html = fixture("g2b2_playlist.html") ?: return
+        val html = readSiteSnapshot("g2b2_playlist.html")
         val detail = Parser.sitePlaylistPage("976998", html) as? WebsiteState.Success
             ?: error("系列清单页解析失败")
         val info = detail.info

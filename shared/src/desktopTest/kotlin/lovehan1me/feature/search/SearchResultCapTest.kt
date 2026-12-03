@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 // SearchViewModel 依赖 DB / 网络，headless 下起不来。
 //
 // 取舍（有意为之）：超出上限丢**最早**的一批，用户往上翻看不到最初几页。
-// 见 SEARCH_RESULT_LIMIT 的注释与 docs/plan/性能打磨.md B3 节。
+// 见 SEARCH_RESULT_LIMIT 的注释。
 //
 // 用例成对设计：①是正向对照（不超限必须全留），否则②的"被截断"可能只是用例自己
 // 写错了、把"全丢"当成"封顶"。

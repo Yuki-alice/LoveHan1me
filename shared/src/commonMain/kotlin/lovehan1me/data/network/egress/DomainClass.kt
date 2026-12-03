@@ -31,7 +31,9 @@ const val GETCHU_HOST = "www.getchu.com"
 fun classifyDomain(rawUrl: String, purpose: EgressPurpose): DomainClass {
     val host = runCatching { Url(rawUrl).host.lowercase() }.getOrNull()
         ?.takeIf { it.isNotBlank() } ?: return DomainClass.ThirdParty
-    if (HanimeConstants.HANIME_HOSTNAME.any { it.equals(host, ignoreCase = true) }) {
+    if (HanimeConstants.HANIME_HOSTNAME.any { it.removePrefix("www.").equals(host.removePrefix("www."), ignoreCase = true) } ||
+        currentSiteHost()?.equals(host, ignoreCase = true) == true
+    ) {
         return DomainClass.Hanime
     }
     if (host == GETCHU_HOST) return DomainClass.Getchu

@@ -1,7 +1,7 @@
 package lovehan1me.data.network
 
 import lovehan1me.data.network.egress.EgressPurpose
-import lovehan1me.data.network.interceptor.EchGateInterceptor
+import lovehan1me.data.network.interceptor.DirectEchInterceptor
 import lovehan1me.data.network.interceptor.RetryInterceptor
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
  *
  * ## 为什么要有它
  * 「这些 client 必须与浏览/下载同一条出口」这条规矩，此前是靠人肉往每个
- * `OkHttpClient.Builder()` 里复制 `.dns()` / `.proxySelector()` / `.addInterceptor(EchGateInterceptor())`
+ * `OkHttpClient.Builder()` 里复制 `.dns()` / `.proxySelector()` / `.addInterceptor(DirectEchInterceptor())`
  * 维持的。它已经在 `CoverImageFetcher` 上失效过一次：那里只配了 DNS，
  * 于是开着 ECH 网关或手填代理时，下载任务的封面会走裸直连。
  *
@@ -50,9 +50,6 @@ internal fun createThirdPartyClient(connectTimeoutSeconds: Long = 15L): OkHttpCl
         // 尊重用户手填代理：此前这里是裸 client，配了代理的用户更新检查仍走直连，
         // 与站内请求不是同一条出口，失败时看不出是网络问题还是接口问题。
         .proxySelector(HanimeProxySelector.SHARED)
-        // 刻意**不加** EchGateInterceptor：网关只对 --cf-hosts 点名的域名走 CF IP + ECH，
-        // 第三方域名进去只是普通转发，多一跳且拿不到任何收益；而这些站点本来就不在
-        // 阻断名单上，直连才是正确出口。
         .build()
 
 private val CDN_CLIENTS = ConcurrentHashMap<Long, OkHttpClient>()
@@ -67,10 +64,10 @@ private fun buildCdnFetchClient(connectTimeoutSeconds: Long): OkHttpClient = OkH
     // 图片是小二进制：读停滞 15s / 整呼叫 30s 还没完就是死了（与 Image 预算 30s 同口径）。
     .readTimeout(15, TimeUnit.SECONDS)
     .callTimeout(30, TimeUnit.SECONDS)
-    // 重试放最外层：要重跑整条链（含网关改写），不是只重放最内层的网络调用。
+    // 重试放最外层：要重跑整条链（含选路），不是只重放最内层的网络调用。
     .addInterceptor(RetryInterceptor())
     .dns(HanimeDns.SHARED)
     .proxySelector(HanimeProxySelector.SHARED)
     // 不注入站点 Cookie：图床是第三方，登录态发过去只有泄漏风险，没有用途。
-    .addInterceptor(EchGateInterceptor(attachSiteCookies = false, defaultPurpose = EgressPurpose.Image))
+    .addInterceptor(DirectEchInterceptor(EgressPurpose.Image))
     .build()

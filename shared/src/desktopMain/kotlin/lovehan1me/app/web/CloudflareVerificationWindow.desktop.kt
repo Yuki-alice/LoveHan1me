@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,8 +44,13 @@ fun CloudflareVerificationWindow(url: String, host: String, onClose: () -> Unit)
     val scope = rememberCoroutineScope()
     var attempt by remember(url, host) { mutableIntStateOf(0) }
     var phase by remember(url, host) { mutableStateOf(VerificationPhase.Opening) }
+    var solved by remember(url, host) { mutableStateOf(false) }
     var browserFailed by remember(url, host) { mutableStateOf(false) }
     var openingSystemBrowser by remember(url, host) { mutableStateOf(false) }
+
+    DisposableEffect(address, host) {
+        onDispose { if (!solved) CloudflareChallenges.abandoned(host) }
+    }
 
     LaunchedEffect(address, host, attempt) {
         if (address == null) {
@@ -55,13 +61,18 @@ fun CloudflareVerificationWindow(url: String, host: String, onClose: () -> Unit)
         phase = VerificationPhase.Opening
         val result = DesktopSiteVerification.open(address) {
             phase = VerificationPhase.Browsing
-            // This window has its own browser session. Stop the pending HTTP request.
-            CloudflareChallenges.abandoned(host)
         }
-        CloudflareChallenges.abandoned(host)
         when (result) {
             DesktopSiteVerification.Result.Closed -> currentOnClose()
             DesktopSiteVerification.Result.Failed -> phase = VerificationPhase.Failed
+            is DesktopSiteVerification.Result.Verified -> {
+                if (DesktopSiteVerification.persist(host, result)) {
+                    solved = true
+                    currentOnClose()
+                } else {
+                    phase = VerificationPhase.Failed
+                }
+            }
         }
     }
 

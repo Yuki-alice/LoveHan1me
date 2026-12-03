@@ -2,9 +2,7 @@ package lovehan1me.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -34,62 +32,74 @@ import androidx.compose.ui.unit.dp
 import lovehan1me.Res
 import lovehan1me.auto_built_in_hosts
 import lovehan1me.auto_built_in_hosts_summary
-import lovehan1me.use_ech_gate
-import lovehan1me.use_ech_gate_summary
-import lovehan1me.view_node_latency
-import lovehan1me.use_doh
-import lovehan1me.use_built_in_hosts_summary
-import lovehan1me.use_built_in_hosts
-import lovehan1me.test_doh_summary
-import lovehan1me.test_doh
-import lovehan1me.test_connection
-import lovehan1me.system_proxy
-import lovehan1me.socks
-import lovehan1me.proxy
-import lovehan1me.port
-import lovehan1me.network_timeout_text
-import lovehan1me.http
-import lovehan1me.host_or_ipv4
-import lovehan1me.enable_custom_mirror_site
-import lovehan1me.domain_name
-import lovehan1me.doh_timeout_seconds_summary
-import lovehan1me.doh_timeout_seconds
-import lovehan1me.doh_test_result
-import lovehan1me.doh_settings
-import lovehan1me.doh_preset
-import lovehan1me.doh_custom_url
-import lovehan1me.doh_bootstrap_ips_summary
-import lovehan1me.doh_bootstrap_ips
-import lovehan1me.direct
-import lovehan1me.custom_mirror_site_hint
-import lovehan1me.custom_mirror_site
-import lovehan1me.custom_mirror_api_path_root_summary
-import lovehan1me.custom_mirror_api_path_root
-import lovehan1me.custom_mirror_api_path_mode
-import lovehan1me.custom_mirror_api_path_follow_home_summary
-import lovehan1me.custom_mirror_api_path_follow_home
-import lovehan1me.custom_hosts_format
-import lovehan1me.custom_hosts_empty_summary
+import lovehan1me.auto_mirror_guard
+import lovehan1me.auto_mirror_guard_always
+import lovehan1me.auto_mirror_guard_always_summary
+import lovehan1me.auto_mirror_guard_require_clearance
+import lovehan1me.auto_mirror_guard_require_clearance_summary
+import lovehan1me.cancel
+import lovehan1me.confirm
+import lovehan1me.current_node_latency
+import lovehan1me.custom
 import lovehan1me.custom_hosts
-import lovehan1me.network_hosts_import
-import lovehan1me.network_hosts_import_summary
+import lovehan1me.custom_hosts_empty_summary
+import lovehan1me.custom_hosts_format
+import lovehan1me.custom_mirror_api_path_follow_home
+import lovehan1me.custom_mirror_api_path_follow_home_summary
+import lovehan1me.custom_mirror_api_path_mode
+import lovehan1me.custom_mirror_api_path_root
+import lovehan1me.custom_mirror_api_path_root_summary
+import lovehan1me.custom_mirror_site
+import lovehan1me.custom_mirror_site_hint
+import lovehan1me.direct
+import lovehan1me.doh_bootstrap_ips
+import lovehan1me.doh_bootstrap_ips_summary
+import lovehan1me.doh_custom_url
+import lovehan1me.doh_preset
+import lovehan1me.doh_settings
+import lovehan1me.doh_test_result
+import lovehan1me.doh_timeout_seconds
+import lovehan1me.doh_timeout_seconds_summary
+import lovehan1me.domain_name
+import lovehan1me.egress_close
+import lovehan1me.egress_copy
+import lovehan1me.egress_diagnostics
+import lovehan1me.egress_diagnostics_empty
+import lovehan1me.egress_force_auto
+import lovehan1me.egress_force_direct
+import lovehan1me.egress_force_direct_warning
+import lovehan1me.egress_force_gate
+import lovehan1me.egress_force_mode
+import lovehan1me.egress_force_proxy
+import lovehan1me.egress_outlet_title
+import lovehan1me.enable_custom_mirror_site
+import lovehan1me.gate_args_default
+import lovehan1me.gate_args_doh
+import lovehan1me.gate_args_doh_summary
+import lovehan1me.gate_args_echb64
+import lovehan1me.gate_args_echb64_summary
+import lovehan1me.gate_args_overridden
+import lovehan1me.gate_args_title
+import lovehan1me.host_or_ipv4
+import lovehan1me.http
+import lovehan1me.ic_delay
+import lovehan1me.ic_dns
+import lovehan1me.ic_domain
+import lovehan1me.ic_edit_square
+import lovehan1me.ic_hosts
+import lovehan1me.ic_router
+import lovehan1me.ic_vpn
 import lovehan1me.network_config_export
 import lovehan1me.network_config_export_summary
-import lovehan1me.custom
-import lovehan1me.current_node_latency
-import lovehan1me.confirm
-import lovehan1me.cancel
-import lovehan1me.network
-import lovehan1me.debug
-import lovehan1me.builtin_dns
-import lovehan1me.egress_tri_melted
-import lovehan1me.egress_tri_unstable
-import lovehan1me.egress_tri_no_route
-import lovehan1me.egress_force_mode
-import lovehan1me.egress_force_auto
-import lovehan1me.egress_force_gate
-import lovehan1me.egress_force_direct
-import lovehan1me.egress_force_proxy
+import lovehan1me.network_hosts_import
+import lovehan1me.network_hosts_import_summary
+import lovehan1me.network_open_diagnostics
+import lovehan1me.network_route_rule_count
+import lovehan1me.network_route_rules
+import lovehan1me.network_system_dns
+import lovehan1me.network_timeout_text
+import lovehan1me.port
+import lovehan1me.proxy
 import lovehan1me.proxy_mode
 import lovehan1me.proxy_mode_global
 import lovehan1me.proxy_mode_global_summary
@@ -101,49 +111,21 @@ import lovehan1me.proxy_rule_custom
 import lovehan1me.proxy_rule_custom_count
 import lovehan1me.proxy_rule_custom_empty
 import lovehan1me.proxy_rule_custom_hint
-import lovehan1me.egress_force_direct_warning
-import lovehan1me.egress_diagnostics
-import lovehan1me.egress_diagnostics_empty
-import lovehan1me.egress_copy
-import lovehan1me.egress_close
-import lovehan1me.egress_outlet_title
-import lovehan1me.egress_gate_retry
-import lovehan1me.egress_gate_retry_summary
-import lovehan1me.auto_mirror_guard
-import lovehan1me.auto_mirror_guard_always
-import lovehan1me.auto_mirror_guard_always_summary
-import lovehan1me.auto_mirror_guard_require_clearance
-import lovehan1me.auto_mirror_guard_require_clearance_summary
-import lovehan1me.egress_per_domain_title
-import lovehan1me.egress_per_domain_hanime
-import lovehan1me.egress_per_domain_getchu
-import lovehan1me.egress_per_domain_cdn
-import lovehan1me.egress_per_domain_thirdparty
-import lovehan1me.egress_per_domain_override
-import lovehan1me.egress_follow_global
-import lovehan1me.gate_args_title
-import lovehan1me.gate_args_timeout
-import lovehan1me.gate_args_timeout_summary
-import lovehan1me.gate_args_doh
-import lovehan1me.gate_args_doh_summary
-import lovehan1me.gate_args_echb64
-import lovehan1me.gate_args_echb64_summary
-import lovehan1me.gate_args_default
-import lovehan1me.gate_args_overridden
-import lovehan1me.ic_delay
-import lovehan1me.ic_dns
-import lovehan1me.ic_domain
-import lovehan1me.ic_edit_square
-import lovehan1me.ic_hosts
-import lovehan1me.ic_router
-import lovehan1me.ic_vpn
+import lovehan1me.socks
+import lovehan1me.system_proxy
+import lovehan1me.test_connection
+import lovehan1me.test_doh
+import lovehan1me.test_doh_summary
+import lovehan1me.use_built_in_hosts
+import lovehan1me.use_built_in_hosts_summary
+import lovehan1me.use_doh
+import lovehan1me.use_ech_gate
+import lovehan1me.use_ech_gate_summary
+import lovehan1me.view_node_latency
 import lovehan1me.core.util.isDebugBuild
 import lovehan1me.core.util.rememberCopyTextToClipboard
 import lovehan1me.data.network.DohConfig
 import lovehan1me.data.network.HProxyTypes
-import lovehan1me.data.network.ECH_GATE_TIMEOUT_SEC_DEFAULT
-import lovehan1me.data.network.ECH_GATE_TIMEOUT_SEC_MAX
-import lovehan1me.data.network.ECH_GATE_TIMEOUT_SEC_MIN
 import lovehan1me.core.domain.model.ProxyMode
 import lovehan1me.core.domain.model.AutoMirrorGuard
 import lovehan1me.data.network.egress.DomainClass
@@ -155,8 +137,6 @@ import lovehan1me.ui.component.ChoiceDialog
 import lovehan1me.ui.component.SettingNavigationItem
 import lovehan1me.ui.component.SettingSwitchItem
 import lovehan1me.ui.component.SettingInfoItem
-import lovehan1me.ui.component.SettingsSectionTitle
-import lovehan1me.ui.component.SettingsSegmentedGroup
 import lovehan1me.ui.component.lazy.LazyColumn
 
 data class NetworkSettingsUiState(
@@ -166,23 +146,13 @@ data class NetworkSettingsUiState(
     val useBuiltInHosts: Boolean,
     /** 自动档：站点域名优先走内置 IP，全部不可连时自动回退（默认开，见 AppSettings）。 */
     val autoBuiltInHosts: Boolean,
-    /**
-     * ECH 网关：加密 SNI 以避免握手被重置。
-     *
-     * **默认开，三端均可用**（Android 走 gomobile 进程内起服、桌面拉起各 OS 二进制、
-     * iOS 由 Swift 壳起服）。网关不可用时所有改写层自动放行直连，行为与关闭一致，
-     * 故默认开是安全的 —— 见 `AppSettings.useEchGate`。
-     */
+    /** Whether the JVM transport attempts ECH on supported site hosts. */
     val useEchGate: Boolean,
-    /** 网关运行时状态行（jvmMain Route 拼接好的本地化文案，iOS 传空）。 */
-    val echGateStatus: String,
     /**
      * 「当前出口」行（B1-6）：近窗口内主导出口 + 网关口径成功率。
      * Route 用 `EgressOutlet.formatLine(...)` 拼好；空串 = 不显示该行。
      */
     val egressOutlet: String = "",
-    /** 网关失败且可一键重试（B1-7）。 */
-    val gateRetryable: Boolean = false,
     val useCustomMirrorSite: Boolean,
     val customMirrorSite: String,
     val appendCustomMirrorPath: Boolean,
@@ -246,7 +216,6 @@ fun NetworkSettingsScreen(
     onAutoBuiltInHostsChange: (Boolean) -> Unit,
     onUseEchGateChange: (Boolean) -> Unit,
     onSaveCustomHosts: (String) -> Unit,
-    onRetryEchGate: () -> Unit = {},
     onImportHosts: () -> Unit,
     onExportNetworkConfig: () -> Unit,
     onSaveDohSettings: (Boolean, String, String, String, Int) -> Unit,
@@ -281,14 +250,9 @@ fun NetworkSettingsScreen(
     perDomainForceMode: Map<DomainClass, ForceMode> = emptyMap(),
     /** 传 null = 清除该域覆盖（跟随全局）。 */
     onPerDomainForceModeChange: (DomainClass, ForceMode?) -> Unit = { _, _ -> },
-    /**
-     * B4-3a/F15：网关启动参数覆盖（超时秒 / DoH 端点 / ECH base64）。
-     * 三项全是"空/默认 = 网关默认值"语义，判定收在 commonMain `EchGateArgs.kt`。
-     */
-    echGateTimeoutSec: Int = ECH_GATE_TIMEOUT_SEC_DEFAULT,
     echGateDohUrl: String = "",
     echGateEchB64: String = "",
-    onSaveGateArgs: (Int, String, String) -> Unit = { _, _, _ -> },
+    onSaveGateArgs: (String, String) -> Unit = { _, _ -> },
 ) {
     var showDomainDialog by rememberSaveable { mutableStateOf(false) }
     var showProxyDialog by rememberSaveable { mutableStateOf(false) }
@@ -296,6 +260,7 @@ fun NetworkSettingsScreen(
     var showCustomHostsDialog by rememberSaveable { mutableStateOf(false) }
     var showCustomMirrorSiteDialog by rememberSaveable { mutableStateOf(false) }
     var showForceModeDialog by rememberSaveable { mutableStateOf(false) }
+    var showRulesDialog by rememberSaveable { mutableStateOf(false) }
     var showProxyModeDialog by rememberSaveable { mutableStateOf(false) }
     var showAutoMirrorGuardDialog by rememberSaveable { mutableStateOf(false) }
     // B4-2：当前正在编辑哪一域的出口覆盖（存 DomainClass 名；null = 无）。
@@ -304,12 +269,8 @@ fun NetworkSettingsScreen(
     var showGateArgsDialog by rememberSaveable { mutableStateOf(false) }
     var showEgressDiagnostics by rememberSaveable { mutableStateOf(false) }
     val copyText = rememberCopyTextToClipboard()
-    val forceModeName = when (forceMode) {
-        ForceMode.ForceGate.name -> stringResource(Res.string.egress_force_gate)
-        ForceMode.ForceDirect.name -> stringResource(Res.string.egress_force_direct)
-        ForceMode.ForceProxy.name -> stringResource(Res.string.egress_force_proxy)
-        else -> stringResource(Res.string.egress_force_auto)
-    }
+    val selectedForceMode = ForceMode.fromName(forceMode)
+    val forceModeName = forceModeDisplayName(selectedForceMode)
     val proxyModeName = when (proxyMode) {
         ProxyMode.Global -> stringResource(Res.string.proxy_mode_global)
         ProxyMode.Rules -> stringResource(Res.string.proxy_mode_rules)
@@ -422,19 +383,13 @@ fun NetworkSettingsScreen(
     }
 
     if (showForceModeDialog) {
-        NetworkChoiceDialog(
-            title = stringResource(Res.string.egress_force_mode),
-            selectedValue = forceMode,
-            options = listOf(
-                ForceMode.Auto.name to stringResource(Res.string.egress_force_auto),
-                ForceMode.ForceGate.name to stringResource(Res.string.egress_force_gate),
-                ForceMode.ForceDirect.name to stringResource(Res.string.egress_force_direct),
-                ForceMode.ForceProxy.name to stringResource(Res.string.egress_force_proxy),
-            ),
-            onDismiss = { showForceModeDialog = false },
-            onSelect = {
+        NetworkForceModeDialog(
+            forceMode = selectedForceMode,
+            onDismiss = { showForceModeDialog = false; showRulesDialog = true },
+            onSelect = { mode ->
                 showForceModeDialog = false
-                onForceModeChange(it)
+                showRulesDialog = true
+                onForceModeChange(mode.name)
             },
         )
     }
@@ -444,12 +399,13 @@ fun NetworkSettingsScreen(
             title = stringResource(Res.string.proxy_mode),
             selectedValue = proxyMode.name,
             options = listOf(
-                ProxyMode.Global.name to stringResource(Res.string.proxy_mode_global),
-                ProxyMode.Rules.name to stringResource(Res.string.proxy_mode_rules),
+                stringResource(Res.string.proxy_mode_global) to ProxyMode.Global.name,
+                stringResource(Res.string.proxy_mode_rules) to ProxyMode.Rules.name,
             ),
-            onDismiss = { showProxyModeDialog = false },
+            onDismiss = { showProxyModeDialog = false; showRulesDialog = true },
             onSelect = { name ->
                 showProxyModeDialog = false
+                showRulesDialog = true
                 // 取值失败回退默认档而不是抛异常：设置页永远不该因为一个坏值崩掉。
                 onProxyModeChange(ProxyMode.entries.firstOrNull { it.name == name } ?: ProxyMode.Global)
             },
@@ -461,12 +417,13 @@ fun NetworkSettingsScreen(
             title = stringResource(Res.string.auto_mirror_guard),
             selectedValue = autoMirrorGuard.name,
             options = listOf(
-                AutoMirrorGuard.RequireClearance.name to stringResource(Res.string.auto_mirror_guard_require_clearance),
-                AutoMirrorGuard.Always.name to stringResource(Res.string.auto_mirror_guard_always),
+                stringResource(Res.string.auto_mirror_guard_require_clearance) to AutoMirrorGuard.RequireClearance.name,
+                stringResource(Res.string.auto_mirror_guard_always) to AutoMirrorGuard.Always.name,
             ),
-            onDismiss = { showAutoMirrorGuardDialog = false },
+            onDismiss = { showAutoMirrorGuardDialog = false; showRulesDialog = true },
             onSelect = { name ->
                 showAutoMirrorGuardDialog = false
+                showRulesDialog = true
                 onAutoMirrorGuardChange(
                     AutoMirrorGuard.entries.firstOrNull { it.name == name } ?: AutoMirrorGuard.RequireClearance
                 )
@@ -476,24 +433,15 @@ fun NetworkSettingsScreen(
 
     val perDomainTarget = perDomainDialogTarget?.let { name -> DomainClass.entries.firstOrNull { it.name == name } }
     if (perDomainTarget != null) {
-        val titleRes = when (perDomainTarget) {
-            DomainClass.Hanime -> Res.string.egress_per_domain_hanime
-            DomainClass.Getchu -> Res.string.egress_per_domain_getchu
-            DomainClass.CdnMedia -> Res.string.egress_per_domain_cdn
-            DomainClass.ThirdParty -> Res.string.egress_per_domain_thirdparty
-        }
-        NetworkChoiceDialog(
-            title = stringResource(titleRes),
-            selectedValue = perDomainForceMode[perDomainTarget]?.name ?: PER_DOMAIN_FOLLOW_GLOBAL,
-            options = buildList {
-                add(PER_DOMAIN_FOLLOW_GLOBAL to stringResource(Res.string.egress_follow_global, forceModeName))
-                ForceMode.entries.forEach { mode -> add(mode.name to forceModeDisplayName(mode)) }
-            },
-            onDismiss = { perDomainDialogTarget = null },
-            onSelect = { value ->
+        NetworkDomainRuleDialog(
+            domain = perDomainTarget,
+            forceMode = selectedForceMode,
+            override = perDomainForceMode[perDomainTarget],
+            onDismiss = { perDomainDialogTarget = null; showRulesDialog = true },
+            onSelect = { mode ->
                 perDomainDialogTarget = null
-                // "Global" 不是枚举名 → 解析为 null = 清除覆盖（跟随全局）。
-                onPerDomainForceModeChange(perDomainTarget, ForceMode.entries.firstOrNull { it.name == value })
+                showRulesDialog = true
+                onPerDomainForceModeChange(perDomainTarget, mode)
             },
         )
     }
@@ -501,34 +449,27 @@ fun NetworkSettingsScreen(
     if (showProxyRuleDialog) {
         ProxyRuleDialog(
             currentText = proxyRuleHosts,
-            onDismiss = { showProxyRuleDialog = false },
+            onDismiss = { showProxyRuleDialog = false; showRulesDialog = true },
             onConfirm = {
                 showProxyRuleDialog = false
+                showRulesDialog = true
                 onSaveProxyRuleHosts(it)
             },
         )
     }
 
-    // B4-3a：网关启动参数。摘要只标"偏离默认"的项 —— 全默认时就是一行"超时 Ns · 默认"，
-    // 用户一眼知道自己没动过这里；改过哪项，摘要就提示"已覆盖"，详情进弹窗看。
-    val gateArgsSummary = buildString {
-        append(stringResource(Res.string.gate_args_timeout))
-        append(": ${echGateTimeoutSec}s")
-        append(if (echGateDohUrl.isBlank() && echGateEchB64.isBlank()) {
-            "\n" + stringResource(Res.string.gate_args_default)
-        } else {
-            "\n" + stringResource(Res.string.gate_args_overridden)
-        })
-    }
+    val gateArgsSummary = stringResource(
+        if (echGateDohUrl.isBlank() && echGateEchB64.isBlank()) Res.string.gate_args_default
+        else Res.string.gate_args_overridden,
+    )
     if (showGateArgsDialog) {
         GateArgsDialog(
-            timeoutSec = echGateTimeoutSec,
             dohUrl = echGateDohUrl,
             echB64 = echGateEchB64,
             onDismiss = { showGateArgsDialog = false },
-            onConfirm = { timeout, doh, b64 ->
+            onConfirm = { doh, b64 ->
                 showGateArgsDialog = false
-                onSaveGateArgs(timeout, doh, b64)
+                onSaveGateArgs(doh, b64)
             },
         )
     }
@@ -539,6 +480,24 @@ fun NetworkSettingsScreen(
             report = egressReport,
             onCopy = { copyText(egressExportText) },
             onDismiss = { showEgressDiagnostics = false },
+            actions = {
+                if (state.egressOutlet.isNotBlank()) {
+                    SettingInfoItem(
+                        title = stringResource(Res.string.egress_outlet_title),
+                        summary = state.egressOutlet,
+                    )
+                }
+                SettingNavigationItem(
+                    title = stringResource(Res.string.network_hosts_import),
+                    summary = stringResource(Res.string.network_hosts_import_summary),
+                    onClick = { showEgressDiagnostics = false; onImportHosts() },
+                )
+                SettingNavigationItem(
+                    title = stringResource(Res.string.network_config_export),
+                    summary = stringResource(Res.string.network_config_export_summary),
+                    onClick = { showEgressDiagnostics = false; onExportNetworkConfig() },
+                )
+            },
         )
     }
 
@@ -558,219 +517,143 @@ fun NetworkSettingsScreen(
         )
     }
 
-    val content: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (embedded) {
-                SettingsSectionTitle(titleRes = Res.string.network)
+    if (showRulesDialog) {
+        NetworkSettingsMenuDialog(stringResource(Res.string.network_route_rules), { showRulesDialog = false }) {
+            SettingNavigationItem(
+                title = stringResource(Res.string.egress_force_mode),
+                summary = if (selectedForceMode == ForceMode.ForceDirect) {
+                    "$forceModeName\n${stringResource(Res.string.egress_force_direct_warning)}"
+                } else {
+                    forceModeName
+                },
+                onClick = { showRulesDialog = false; showForceModeDialog = true },
+            )
+            SettingNavigationItem(
+                title = stringResource(Res.string.proxy_mode),
+                summary = proxyModeSummary,
+                onClick = { showRulesDialog = false; showProxyModeDialog = true },
+            )
+            SettingNavigationItem(
+                title = stringResource(Res.string.proxy_rule_custom),
+                summary = if (proxyRuleHosts.isBlank()) {
+                    stringResource(Res.string.proxy_rule_custom_empty)
+                } else {
+                    stringResource(Res.string.proxy_rule_custom_count, parseProxyRuleHosts(proxyRuleHosts).size)
+                },
+                onClick = { showRulesDialog = false; showProxyRuleDialog = true },
+            )
+            SettingNavigationItem(
+                title = stringResource(Res.string.auto_mirror_guard),
+                summary = autoMirrorGuardSummary,
+                onClick = { showRulesDialog = false; showAutoMirrorGuardDialog = true },
+            )
+            NetworkDomainRuleItems(selectedForceMode, perDomainForceMode) { domain ->
+                showRulesDialog = false
+                perDomainDialogTarget = domain.name
             }
-            SettingsSegmentedGroup {
-                SettingNavigationItem(
-                    title = stringResource(Res.string.domain_name),
-                    valueText = state.domainDisplay,
-                    iconRes = Res.drawable.ic_domain,
-                    onClick = { showDomainDialog = true },
-                )
-                SettingNavigationItem(
-                    title = stringResource(Res.string.custom_mirror_site),
-                    summary = if (useCustomMirrorSite && customMirrorSite.isNotBlank()) customMirrorSite else stringResource(Res.string.custom_mirror_site_hint),
-                    iconRes = Res.drawable.ic_domain,
-                    onClick = { showCustomMirrorSiteDialog = true },
-                )
-                SettingNavigationItem(
-                    title = stringResource(Res.string.proxy),
-                    summary = state.proxySummary,
-                    iconRes = Res.drawable.ic_vpn,
-                    onClick = { showProxyDialog = true },
-                )
-                // F5/B2-2：代理作用范围。没有这一行，ProxyMode 三档就只是个没人能改的默认值 ——
-                // B2-1 落地后功能之所以"不可达"，缺的就是这里。
-                SettingNavigationItem(
-                    title = stringResource(Res.string.proxy_mode),
-                    summary = proxyModeSummary,
-                    iconRes = Res.drawable.ic_vpn,
-                    onClick = { showProxyModeDialog = true },
-                )
-                // B2-3：用户追加的域名/后缀。常驻显示（哪怕当前是 Global 档）并在文案里写明
-                // 「在仅受限域档生效」—— 换成"非 Rules 档就隐藏"会让用户以为规则丢了。
-                SettingNavigationItem(
-                    title = stringResource(Res.string.proxy_rule_custom),
-                    summary = if (proxyRuleHosts.isBlank()) {
-                        stringResource(Res.string.proxy_rule_custom_empty)
-                    } else {
-                        stringResource(Res.string.proxy_rule_custom_count, parseProxyRuleHosts(proxyRuleHosts).size)
-                    },
-                    iconRes = Res.drawable.ic_edit_square,
-                    onClick = { showProxyRuleDialog = true },
-                )
-                // B3-5：自动镜像切换前置策略。默认 RequireClearance（不打断）；
-                // 没有这一行，"主域不可达时自动换镜像"这个能力连开关都摸不到。
-                SettingNavigationItem(
-                    title = stringResource(Res.string.auto_mirror_guard),
-                    summary = autoMirrorGuardSummary,
-                    iconRes = Res.drawable.ic_domain,
-                    onClick = { showAutoMirrorGuardDialog = true },
-                )
-            }
-
-            // B4-2/F14：每域出口覆盖。默认全部「跟随全局」；显式覆盖优先于全局（§6.2「显式覆盖默认」），
-            // 且会把 ForceProxy/ForceDirect 真正作用到代理选择器 —— 没有这一节「hanime 走网关、
-            // getchu 走代理」这类诉求就凑不出逐域差别。
-            SettingsSectionTitle(titleRes = Res.string.egress_per_domain_title)
-            SettingsSegmentedGroup {
-                DomainClass.entries.forEach { domain ->
-                    val override = perDomainForceMode[domain]
-                    val labelRes = when (domain) {
-                        DomainClass.Hanime -> Res.string.egress_per_domain_hanime
-                        DomainClass.Getchu -> Res.string.egress_per_domain_getchu
-                        DomainClass.CdnMedia -> Res.string.egress_per_domain_cdn
-                        DomainClass.ThirdParty -> Res.string.egress_per_domain_thirdparty
-                    }
-                    SettingNavigationItem(
-                        title = stringResource(labelRes),
-                        summary = override?.let {
-                            stringResource(Res.string.egress_per_domain_override, forceModeDisplayName(it))
-                        } ?: stringResource(Res.string.egress_follow_global, forceModeName),
-                        iconRes = Res.drawable.ic_vpn,
-                        onClick = { perDomainDialogTarget = domain.name },
-                    )
-                }
-            }
-
-            SettingsSectionTitle(titleRes = Res.string.builtin_dns)
-            SettingsSegmentedGroup {
-                SettingSwitchItem(
-                    title = stringResource(Res.string.use_built_in_hosts),
-                    summary = stringResource(Res.string.use_built_in_hosts_summary),
-                    checked = state.useBuiltInHosts,
-                    iconRes = Res.drawable.ic_hosts,
-                    onCheckedChange = onUseBuiltInHostsChange,
-                )
-                SettingSwitchItem(
-                    title = stringResource(Res.string.auto_built_in_hosts),
-                    summary = stringResource(Res.string.auto_built_in_hosts_summary),
-                    checked = state.autoBuiltInHosts,
-                    iconRes = Res.drawable.ic_hosts,
-                    onCheckedChange = onAutoBuiltInHostsChange,
-                )
-                SettingSwitchItem(
-                    title = stringResource(Res.string.use_ech_gate),
-                    summary = if (state.echGateStatus.isBlank()) stringResource(Res.string.use_ech_gate_summary)
-                    else stringResource(Res.string.use_ech_gate_summary) + "\n" + state.echGateStatus,
-                    checked = state.useEchGate,
-                    iconRes = Res.drawable.ic_hosts,
-                    onCheckedChange = onUseEchGateChange,
-                )
-                // B1-6：用户能不能回答"这次走的是网关还是直连"。判定与文案由 commonMain
-                // `egressOutlet` / `formatLine` 给出（与 iOS 同源），这里只贴结果。
-                if (state.egressOutlet.isNotBlank()) {
-                    SettingInfoItem(
-                        title = stringResource(Res.string.egress_outlet_title),
-                        summary = state.egressOutlet,
-                        iconRes = Res.drawable.ic_router,
-                    )
-                }
-                // B1-7：网关失败态下的"可读原因"已在网关状态行里（echGateStatus），
-                // 这里只补一键重试；非失败态不出现，避免无谓打扰。
-                if (state.gateRetryable) {
-                    SettingNavigationItem(
-                        title = stringResource(Res.string.egress_gate_retry),
-                        summary = stringResource(Res.string.egress_gate_retry_summary),
-                        iconRes = Res.drawable.ic_router,
-                        onClick = onRetryEchGate,
-                    )
-                }
-                SettingNavigationItem(
-                    title = stringResource(Res.string.egress_force_mode),
-                    summary = if (forceMode == ForceMode.ForceDirect.name) {
-                        "$forceModeName\n${stringResource(Res.string.egress_force_direct_warning)}"
-                    } else {
-                        forceModeName
-                    },
-                    iconRes = Res.drawable.ic_vpn,
-                    onClick = { showForceModeDialog = true },
-                )
-                SettingNavigationItem(
-                    title = stringResource(Res.string.custom_hosts),
-                    summary = if (customHostsData.isBlank()) stringResource(Res.string.custom_hosts_empty_summary) else customHostsData.take(60),
-                    iconRes = Res.drawable.ic_edit_square,
-                    onClick = { showCustomHostsDialog = true },
-                )
-                SettingNavigationItem(
-                    title = stringResource(Res.string.network_hosts_import),
-                    summary = stringResource(Res.string.network_hosts_import_summary),
-                    iconRes = Res.drawable.ic_hosts,
-                    onClick = onImportHosts,
-                )
-                SettingNavigationItem(
-                    title = stringResource(Res.string.network_config_export),
-                    summary = stringResource(Res.string.network_config_export_summary),
-                    iconRes = Res.drawable.ic_edit_square,
-                    onClick = onExportNetworkConfig,
-                )
-                SettingNavigationItem(
-                    title = stringResource(Res.string.use_doh),
-                    summary = state.dohSummary,
-                    iconRes = Res.drawable.ic_dns,
-                    onClick = { showDohDialog = true },
-                )
-                // B4-3a：网关启动参数（超时 / DoH 端点 / ECH base64）。iOS 不加 ——
-                // iOS 起服在 Swift 壳里写死，加了就是假开关（B2-2 同口径，见 B4-3b/c）。
-                SettingNavigationItem(
-                    title = stringResource(Res.string.gate_args_title),
-                    summary = gateArgsSummary,
-                    iconRes = Res.drawable.ic_router,
-                    onClick = { showGateArgsDialog = true },
-                )
-            }
-
-            // 调试分组与「开发者选项」同级，门禁口径统一到 isDebugBuild()：
-            // 这两个入口（节点测速 / DoH 自检）是排查工具，release 用户不需要，
-            // 此前它们却对所有人可见（同一页的开发者选项却有门禁，两处规矩不一致）。
+        }
+    }
+    NetworkSettingsPage(
+        embedded = embedded,
+        siteAndProxy = {
+            SettingNavigationItem(
+                title = stringResource(Res.string.domain_name),
+                valueText = state.domainDisplay,
+                iconRes = Res.drawable.ic_domain,
+                onClick = { showDomainDialog = true },
+            )
+            SettingNavigationItem(
+                title = stringResource(Res.string.custom_mirror_site),
+                summary = customMirrorSite.takeIf { useCustomMirrorSite && it.isNotBlank() }
+                    ?: stringResource(Res.string.custom_mirror_site_hint),
+                iconRes = Res.drawable.ic_domain,
+                onClick = { showCustomMirrorSiteDialog = true },
+            )
+            SettingNavigationItem(
+                title = stringResource(Res.string.proxy),
+                summary = state.proxySummary,
+                iconRes = Res.drawable.ic_vpn,
+                onClick = { showProxyDialog = true },
+            )
+        },
+        hosts = {
+            SettingSwitchItem(
+                title = stringResource(Res.string.use_built_in_hosts),
+                summary = stringResource(Res.string.use_built_in_hosts_summary),
+                checked = state.useBuiltInHosts,
+                iconRes = Res.drawable.ic_hosts,
+                onCheckedChange = onUseBuiltInHostsChange,
+            )
+            SettingSwitchItem(
+                title = stringResource(Res.string.auto_built_in_hosts),
+                summary = stringResource(Res.string.auto_built_in_hosts_summary),
+                checked = state.autoBuiltInHosts,
+                iconRes = Res.drawable.ic_hosts,
+                onCheckedChange = onAutoBuiltInHostsChange,
+            )
+            SettingNavigationItem(
+                title = stringResource(Res.string.custom_hosts),
+                summary = customHostsData.takeIf(String::isNotBlank)?.take(60)
+                    ?: stringResource(Res.string.custom_hosts_empty_summary),
+                iconRes = Res.drawable.ic_edit_square,
+                onClick = { showCustomHostsDialog = true },
+            )
+        },
+        dnsAndEch = {
+            SettingNavigationItem(
+                title = stringResource(Res.string.use_doh),
+                summary = if (dohEnabled) state.dohSummary else stringResource(Res.string.network_system_dns),
+                iconRes = Res.drawable.ic_dns,
+                onClick = { showDohDialog = true },
+            )
+            SettingSwitchItem(
+                title = stringResource(Res.string.use_ech_gate),
+                summary = stringResource(Res.string.use_ech_gate_summary),
+                checked = state.useEchGate,
+                iconRes = Res.drawable.ic_router,
+                onCheckedChange = onUseEchGateChange,
+            )
+            SettingNavigationItem(
+                title = stringResource(Res.string.gate_args_title),
+                summary = gateArgsSummary,
+                iconRes = Res.drawable.ic_router,
+                onClick = { showGateArgsDialog = true },
+            )
+        },
+        diagnostics = {
+            SettingNavigationItem(
+                title = stringResource(Res.string.network_open_diagnostics),
+                summary = state.egressOutlet.ifBlank { stringResource(Res.string.egress_diagnostics_empty) },
+                iconRes = Res.drawable.ic_router,
+                onClick = { showEgressDiagnostics = true },
+            )
             if (isDebugBuild()) {
-                SettingsSectionTitle(titleRes = Res.string.debug)
-                SettingsSegmentedGroup {
-                    SettingNavigationItem(
-                        title = stringResource(Res.string.view_node_latency),
-                        summary = state.delaySummary,
-                        iconRes = Res.drawable.ic_delay,
-                        onClick = onOpenDelayTest,
-                    )
-                    SettingNavigationItem(
-                        title = stringResource(Res.string.test_doh),
-                        summary = stringResource(Res.string.test_doh_summary),
-                        iconRes = Res.drawable.ic_router,
-                        onClick = onOpenDohTest,
-                    )
-                    SettingNavigationItem(
-                        title = stringResource(Res.string.egress_diagnostics),
-                        summary = if (egressEvents.isEmpty()) stringResource(Res.string.egress_diagnostics_empty)
-                        else "${egressEvents.size}",
-                        iconRes = Res.drawable.ic_router,
-                        onClick = { showEgressDiagnostics = true },
-                    )
-                }
+                SettingNavigationItem(
+                    title = stringResource(Res.string.view_node_latency),
+                    summary = state.delaySummary,
+                    iconRes = Res.drawable.ic_delay,
+                    onClick = onOpenDelayTest,
+                )
+                SettingNavigationItem(
+                    title = stringResource(Res.string.test_doh),
+                    summary = stringResource(Res.string.test_doh_summary),
+                    iconRes = Res.drawable.ic_dns,
+                    onClick = onOpenDohTest,
+                )
             }
-        }
-    }
-    if (embedded) {
-        content()
-    } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            enableItemAnimation = false,
-            contentPadding = PaddingValues(vertical = 8.dp),
-        ) {
-            item { content() }
-        }
-    }
+            SettingNavigationItem(
+                title = stringResource(Res.string.network_route_rules),
+                summary = "$forceModeName · ${stringResource(Res.string.network_route_rule_count, perDomainForceMode.size)}",
+                iconRes = Res.drawable.ic_edit_square,
+                onClick = { showRulesDialog = true },
+            )
+        },
+    )
 }
-
-/** 每域出口覆盖对话框里代表「跟随全局」的哨兵值（不与任何 [ForceMode] 枚举名冲突）。 */
-private const val PER_DOMAIN_FOLLOW_GLOBAL = "Global"
 
 /** [ForceMode] 的本地化名（每域覆盖对话框与摘要共用）。 */
 @Composable
-private fun forceModeDisplayName(mode: ForceMode): String = stringResource(
+internal fun forceModeDisplayName(mode: ForceMode): String = stringResource(
     when (mode) {
         ForceMode.Auto -> Res.string.egress_force_auto
         ForceMode.ForceGate -> Res.string.egress_force_gate
@@ -780,7 +663,7 @@ private fun forceModeDisplayName(mode: ForceMode): String = stringResource(
 )
 
 @Composable
-private fun NetworkChoiceDialog(
+internal fun NetworkChoiceDialog(
     title: String,
     selectedValue: String,
     options: List<Pair<String, String>>,
@@ -819,7 +702,10 @@ internal fun ProxyDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.proxy)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 ProxyTypeOption.entries.forEach { option ->
                     Row(
                         modifier = Modifier
@@ -848,20 +734,22 @@ internal fun ProxyDialog(
                 }
                 val editable =
                     selectedType == ProxyTypeOption.Http || selectedType == ProxyTypeOption.Socks
-                OutlinedTextField(
-                    value = ip,
-                    onValueChange = { ip = it },
-                    enabled = editable,
-                    label = { Text(stringResource(Res.string.host_or_ipv4)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = portText,
-                    onValueChange = { portText = it.filter(Char::isDigit).take(5) },
-                    enabled = editable,
-                    label = { Text(stringResource(Res.string.port)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (editable) {
+                    OutlinedTextField(
+                        value = ip,
+                        onValueChange = { ip = it },
+                        label = { Text(stringResource(Res.string.host_or_ipv4)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = portText,
+                        onValueChange = { portText = it.filter(Char::isDigit).take(5) },
+                        label = { Text(stringResource(Res.string.port)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -999,18 +887,21 @@ private fun DohTestDialog(
  * "复制"把同一份导出文本送进剪贴板，报障时粘出来即复现。
  */
 @Composable
-private fun EgressDiagnosticsDialog(
+internal fun EgressDiagnosticsDialog(
     events: List<EgressEventUi>,
     report: String,
     onCopy: () -> Unit,
     onDismiss: () -> Unit,
+    actions: @Composable () -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.egress_diagnostics)) },
         text = {
-            // B4-4：先给结论（问题出在哪 + 下一步），再列原始事件流。
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (report.isNotBlank()) {
                     Text(
                         text = report,
@@ -1018,23 +909,18 @@ private fun EgressDiagnosticsDialog(
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                actions()
                 if (events.isEmpty()) {
                     Text(stringResource(Res.string.egress_diagnostics_empty))
                 } else {
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 320.dp),
-                        enableItemAnimation = false,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(events, key = { it.title + it.detail }) { item ->
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    text = item.detail,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                    events.forEach { event ->
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(event.title, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = event.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -1085,11 +971,16 @@ private fun DohDialog(
         )
     }
 
+    if (showPresetDialog) return
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.doh_settings)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1102,38 +993,40 @@ private fun DohDialog(
                     Text(stringResource(Res.string.use_doh))
                 }
 
-                SettingNavigationItem(
-                    title = stringResource(Res.string.doh_preset),
-                    valueText = DohConfig.presets.firstOrNull { it.key == presetValue }?.title
-                        ?: stringResource(Res.string.custom),
-                    iconRes = Res.drawable.ic_domain,
-                    onClick = { showPresetDialog = true },
-                )
+                if (dohEnabled) {
+                    SettingNavigationItem(
+                        title = stringResource(Res.string.doh_preset),
+                        valueText = DohConfig.presets.firstOrNull { it.key == presetValue }?.title
+                            ?: stringResource(Res.string.custom),
+                        iconRes = Res.drawable.ic_domain,
+                        onClick = { showPresetDialog = true },
+                    )
 
-                OutlinedTextField(
-                    value = customValue,
-                    onValueChange = { customValue = it },
-                    label = { Text(stringResource(Res.string.doh_custom_url)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                )
+                    OutlinedTextField(
+                        value = customValue,
+                        onValueChange = { customValue = it },
+                        label = { Text(stringResource(Res.string.doh_custom_url)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                    )
 
-                OutlinedTextField(
-                    value = bootstrapValue,
-                    onValueChange = { bootstrapValue = it },
-                    label = { Text(stringResource(Res.string.doh_bootstrap_ips)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    supportingText = { Text(stringResource(Res.string.doh_bootstrap_ips_summary)) },
-                )
+                    OutlinedTextField(
+                        value = bootstrapValue,
+                        onValueChange = { bootstrapValue = it },
+                        label = { Text(stringResource(Res.string.doh_bootstrap_ips)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        supportingText = { Text(stringResource(Res.string.doh_bootstrap_ips_summary)) },
+                    )
 
-                OutlinedTextField(
-                    value = timeoutValue,
-                    onValueChange = { timeoutValue = it.filter(Char::isDigit).take(2) },
-                    label = { Text(stringResource(Res.string.doh_timeout_seconds)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    supportingText = { Text(stringResource(Res.string.doh_timeout_seconds_summary)) },
-                    singleLine = true,
-                )
+                    OutlinedTextField(
+                        value = timeoutValue,
+                        onValueChange = { timeoutValue = it.filter(Char::isDigit).take(2) },
+                        label = { Text(stringResource(Res.string.doh_timeout_seconds)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        supportingText = { Text(stringResource(Res.string.doh_timeout_seconds_summary)) },
+                        singleLine = true,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -1187,21 +1080,13 @@ private fun ProxyRuleDialog(
     )
 }
 
-/**
- * B4-3a：网关启动参数编辑（三项全可选，空 = 网关默认值）。
- *
- * 超时存整型秒（保存时钳到 5–120）；DoH/b64 存原文 —— 格式校验不在这里，
- * 在 Route 的 `onSaveGateArgs`（toast 拒绝并放弃保存），与 `onApplyProxy` 同模式。
- */
 @Composable
-private fun GateArgsDialog(
-    timeoutSec: Int,
+internal fun GateArgsDialog(
     dohUrl: String,
     echB64: String,
     onDismiss: () -> Unit,
-    onConfirm: (Int, String, String) -> Unit,
+    onConfirm: (String, String) -> Unit,
 ) {
-    var timeoutValue by rememberSaveable(timeoutSec) { mutableStateOf(timeoutSec.toString()) }
     var dohValue by rememberSaveable(dohUrl) { mutableStateOf(dohUrl) }
     var b64Value by rememberSaveable(echB64) { mutableStateOf(echB64) }
 
@@ -1209,15 +1094,10 @@ private fun GateArgsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.gate_args_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = timeoutValue,
-                    onValueChange = { timeoutValue = it.filter(Char::isDigit).take(3) },
-                    label = { Text(stringResource(Res.string.gate_args_timeout)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    supportingText = { Text(stringResource(Res.string.gate_args_timeout_summary)) },
-                    singleLine = true,
-                )
+            Column(
+                modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(
                     value = dohValue,
                     onValueChange = { dohValue = it },
@@ -1238,14 +1118,7 @@ private fun GateArgsDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                onConfirm(
-                    timeoutValue.toIntOrNull()?.coerceIn(
-                        ECH_GATE_TIMEOUT_SEC_MIN,
-                        ECH_GATE_TIMEOUT_SEC_MAX,
-                    ) ?: ECH_GATE_TIMEOUT_SEC_DEFAULT,
-                    dohValue.trim(),
-                    b64Value.trim(),
-                )
+                onConfirm(dohValue.trim(), b64Value.trim())
             }) {
                 Text(stringResource(Res.string.confirm))
             }
@@ -1293,7 +1166,7 @@ private fun CustomHostsDialog(
 }
 
 @Composable
-private fun CustomMirrorSiteDialog(
+internal fun CustomMirrorSiteDialog(
     enabled: Boolean,
     currentUrl: String,
     appendPath: Boolean,
@@ -1301,7 +1174,7 @@ private fun CustomMirrorSiteDialog(
     isTesting: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (Boolean, String, Boolean) -> Unit,
-    onTest: (String, Boolean) -> Unit,
+    onTest: ((String, Boolean) -> Unit)? = null,
 ) {
     var customEnabled by rememberSaveable(enabled) { mutableStateOf(enabled) }
     var text by rememberSaveable(currentUrl) { mutableStateOf(currentUrl) }
@@ -1357,12 +1230,14 @@ private fun CustomMirrorSiteDialog(
                     )
                 }
 
-                Button(
-                    enabled = text.isNotBlank() && !isTesting,
-                    onClick = { onTest(text.trim(), appendPathToApi) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(Res.string.test_connection))
+                if (onTest != null) {
+                    Button(
+                        enabled = text.isNotBlank() && !isTesting,
+                        onClick = { onTest(text.trim(), appendPathToApi) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(Res.string.test_connection))
+                    }
                 }
 
                 if (isTesting) {

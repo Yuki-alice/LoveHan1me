@@ -19,24 +19,6 @@ import org.jetbrains.skia.ImageInfo
  * "红蓝通道互换"—— 这种图编得出来、打得开、CI 也编译通过，只能靠肉眼在真机上发现。
  * 所以这里显式按 **RGBA_8888** 铺字节：自己按 R,G,B,A 写，`ImageInfo` 里也显式声明
  * `ColorType.RGBA_8888`，与平台的字节序假设彻底解耦。
- *
- * ## ⚠️ 本文件**未经编译验证**（Windows 无法编译 Kotlin/Native，见项目约定）
- * 已做的离线验证：把 `skiko-iosarm64-0.150.1.klib` 拉下来解包，
- * 在 `default/linkdata/package_org.jetbrains.skia/` 下的星号 `.knm` 里确认了
- * `makeRaster` / `installPixels` / `makeFromBitmap` / `encodeToData` /
- * `RGBA_8888` / `UNPREMUL` / `ImageInfo` **在 iosArm64 这一侧确实存在**
- * （脚本 `.workbuddy/_klib_probe.py`）。这能排除"符号不存在"，但**排除不了签名形态的差异**。
- *
- * 首次 CI 编译最可能报错的两处，与备用改法：
- * 1. `ImageInfo(width, height, colorType, alphaType)` —— 参数顺序是**宽、高、色型、alpha 型**
- *    （已在 skiko 0.150.1 的 JVM jar 上用 `javap` 核对：
- *    `ImageInfo(int,int,ColorType,ColorAlphaType)`）。
- *    若报签名不符，备用形态 `ImageInfo.makeN32Premul(width, height)`（klib 里也有）
- *    —— 但那样就回到上面那条字节序风险，需同时把字节序改成 BGRA。
- * 2. `Image.makeRaster(info, bytes, rowBytes)` 的第三参**没有默认值**
- *    （jar 里没有 `makeRaster$default`），必须显式传 `width * 4`。
- *    备用改法：`Bitmap().apply { installPixels(info, bytes, width * 4) }` 后
- *    `Image.makeFromBitmap(bitmap)` —— 后者已在 `AvatarImageIo.ios.kt` 里被验证过。
  */
 actual fun encodePngArgb(pixels: IntArray, width: Int, height: Int): ByteArray? {
     if (width <= 0 || height <= 0 || pixels.size != width * height) return null

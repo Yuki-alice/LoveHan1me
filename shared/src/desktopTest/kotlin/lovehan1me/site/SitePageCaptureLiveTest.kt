@@ -14,13 +14,10 @@ import lovehan1me.core.domain.model.AppSettings
 import lovehan1me.core.domain.model.SettingsStore
 import lovehan1me.data.SettingsRepository
 import lovehan1me.data.network.HanimeNetwork
+import org.junit.Assume.assumeTrue
 
 /**
- * G2-1b-2 抓包工具（dev-only）：把作者页与系列清单页的实时 HTML 落到 `.workbuddy/`，
- * 供解析开发与夹具回归用。不 assert 页面结构（站点随时会变），只保证"抓得到"。
- *
- * 用法：`./gradlew :shared:desktopTest --tests '*SitePageCapture*'`
- * 产物：`.workbuddy/g2b2_user.html`、`.workbuddy/g2b2_playlist.html`（gitignore，不入库）。
+ * 手动抓取解析快照，输出到 HAN1ME_CAPTURE_SITE_PAGES_DIR 指定的目录。
  */
 class SitePageCaptureLiveTest {
 
@@ -32,17 +29,12 @@ class SitePageCaptureLiveTest {
         }
     }
 
-    private fun outDir(): File {
-        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-        while (dir != null) {
-            if (File(dir, "settings.gradle.kts").isFile) break
-            dir = dir.parentFile
-        }
-        return File(dir ?: File("."), ".workbuddy").apply { mkdirs() }
-    }
-
     @Test
     fun `抓作者页与系列清单页`() = runBlocking {
+        val outputPath = System.getenv("HAN1ME_CAPTURE_SITE_PAGES_DIR")?.takeIf(String::isNotBlank)
+        assumeTrue("Set HAN1ME_CAPTURE_SITE_PAGES_DIR to capture site snapshots", outputPath != null)
+        val directory = File(requireNotNull(outputPath)).absoluteFile
+        check(directory.isDirectory || directory.mkdirs()) { "Cannot create $directory" }
         System.setProperty("java.net.useSystemProxies", "true")
         SettingsRepository.install(InMemorySettingsStore())
         runCatching {
@@ -78,8 +70,9 @@ class SitePageCaptureLiveTest {
             if (body == null) {
                 println("[capture] $url 抓取失败（超时/异常/非 2xx，疑似 CF 墙）")
             } else {
-                File(outDir(), file).writeText(body)
-                println("[capture] $url len=${body.length} -> .workbuddy/$file")
+                val snapshot = File(directory, file)
+                snapshot.writeText(body)
+                println("[capture] $url len=${body.length} -> $snapshot")
                 println("[capture] watch链接数=${Regex("watch\\?v=(\\d+)").findAll(body).count()} " +
                     "user链接数=${Regex("/user/(\\d+)").findAll(body).count()} " +
                     "playlist链接数=${Regex("playlist\\?list=(\\d+)").findAll(body).count()}")

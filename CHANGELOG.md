@@ -1,5 +1,10 @@
 # 更新日志
 
+## 未发布
+
+- Android 和桌面可用 OkHttp + Conscrypt 尝试 ECH 直连。iOS 使用系统 HTTPS、DNS 与应用代理。
+- 桌面使用 Rust/Wry 验证助手。Android 验证页和原请求重试沿用首次请求实际连通的出口。
+
 ## 0.0.1 · 2026-10-25
 
 首个公开预览版。Kotlin Multiplatform 从零重写的跨平台第三方客户端，一套代码五端运行（Android / iOS / Windows / macOS / Linux）。
@@ -39,4 +44,3 @@
 
 - iOS 自定义 DNS / 自定义 Hosts 跟随系统设置（应用内不可配，设置页已如实标注）
 - iOS SOCKS 应用内代理未经真机充分验证（HTTP 为主用法）
-- 部分网络能力标注了「待真机/受限网络验收」，完整清单见 `docs/plan/`（B0-B5 台账与活计划）

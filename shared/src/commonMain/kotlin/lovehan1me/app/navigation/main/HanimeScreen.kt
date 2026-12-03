@@ -65,6 +65,7 @@ object ManualCookiesRoute : HanimeScreen
 data class CloudflareRoute(
     val url: String,
     val host: String,
+    val egress: String? = null,
 ) : HanimeScreen
 
 @Serializable

@@ -9,14 +9,7 @@ import java.net.SocketTimeoutException
 import javax.net.ssl.SSLException
 import kotlin.random.Random
 
-/**
- * 重试预算的截止时刻，随请求下传给内层拦截器。
- *
- * 为什么要把预算传下去：本拦截器挂在最外层，只在 **attempt 之间**检查预算；而内层
- * `EchGateInterceptor` 单次 attempt 里能跑三次往返（网关 → 网关重试 → 让位给代理），
- * 每次都可能等满 15s 连接超时 —— 叠加起来是分钟级的转圈，外层的 8s 预算根本管不到。
- * 传同一个截止时刻下去，内层每次往返前自查，才真的有上界。
- */
+// The same deadline applies to outer retries and any alternate TLS attempt.
 data class RetryDeadline(val deadlineNanos: Long)
 
 /**
@@ -27,12 +20,7 @@ data class RetryDeadline(val deadlineNanos: Long)
  * 现网现象是"封面首刷失败，滑回来再滑过去又有了"。此前这种抖动只能靠用户
  * 手动重滑，HTTP 层没有任何自愈。
  *
- * ## 与已有的两处重试为什么不会打架
- * - [EchGateInterceptor] 的重试针对**状态码**（网关回 502 且 body 是网关自己的错误页）；
- * - `NetworkRepo.ioRequest` 的续跑针对 **CF 挑战**（403 + "Just a moment"）。
- *
- * 本类**只在 `chain.proceed` 抛异常时**重试，永不看状态码 —— 三者互不重叠，
- * 也不存在"一层重试把另一层的结论吃掉"。
+ * 这里只重试连接异常。Cloudflare 挑战在 NetworkRepo 中处理。
  *
  * ## 边界（刻意不做的事）
  * - **非幂等方法一律不重试**：POST 重发有双提交风险（与网关侧同一条理由）。

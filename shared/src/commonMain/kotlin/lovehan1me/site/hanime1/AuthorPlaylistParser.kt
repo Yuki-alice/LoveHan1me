@@ -6,7 +6,7 @@ import lovehan1me.core.domain.state.PageLoadingState
 import lovehan1me.core.domain.state.WebsiteState
 
 /**
- * G2-1b-2：作者页与系列清单页解析（实测 DOM 见 `.workbuddy/g2b2_*.html`）。
+ * 作者页与系列清单页解析。
  *
  * 视频卡片与搜索页同构（`video-item-container`/`horizontal-card`），直接复用
  * [Parser.hanimeNormalItemVer2]；系列清单条目是同一张卡套了 `playlist-item-row` 壳。

@@ -12,10 +12,11 @@ import lovehan1me.data.database.dao.Han1meDatabases
 import lovehan1me.data.database.entity.download.DownloadGroupEntity
 import lovehan1me.data.database.entity.download.HanimeDownloadEntity
 import lovehan1me.data.network.HanimeDns
+import lovehan1me.data.network.HCookieJar
 import lovehan1me.data.network.HanimeProxySelector
 import lovehan1me.data.network.ServiceCreator
 import lovehan1me.data.network.egress.EgressPurpose
-import lovehan1me.data.network.interceptor.EchGateInterceptor
+import lovehan1me.data.network.interceptor.DirectEchInterceptor
 import lovehan1me.data.network.interceptor.RetryInterceptor
 import lovehan1me.core.domain.model.HanimeVideo
 import lovehan1me.core.domain.state.DownloadState
@@ -482,7 +483,8 @@ object DesktopDownloadWorkController : DownloadWorkController {
             .proxySelector(HanimeProxySelector.SHARED)
             // 下载走 Download 档（预算 UNLIMITED、熔断记视频域下访客行为）——
             // 此前用默认 Api 档，与 Android downloadClient / iOS 下载链对不齐。
-            .addInterceptor(EchGateInterceptor(defaultPurpose = EgressPurpose.Download))
+            .addInterceptor(DirectEchInterceptor(EgressPurpose.Download))
+            .cookieJar(HCookieJar())
             .build()
     }
 

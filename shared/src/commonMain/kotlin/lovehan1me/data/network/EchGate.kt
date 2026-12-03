@@ -79,9 +79,7 @@ sealed interface EchGateStatus {
  *
  * ## 平台运行时
  * - 桌面：`DesktopEchGateStarter` 启动随应用打包的 Rust 网关（`native/echgate`）；
- * - Android：`AndroidEchGateStarter`（`:app` 壳）驱动 gomobile 产物
- *   （`echgate/build-android.sh` → `app/libs/Echgate.aar`）进程内起服，
- *   与 iOS 共用同一份 `gate.Start`；
+ * - Android：应用壳通过 JNI 启动进程内 Rust 网关，为需要回环端口的调用方提供服务。
  * - iOS：同上，Swift 壳（`EchGateBootstrap.swift`）起服后经 [EchGatePortReporter] 回填端口。
  *
  * 三端的消费方（拦截器、设置页、站点切换）只依赖门面，不引用任何具体运行时实现。
@@ -121,14 +119,3 @@ object EchGate {
     /** 最近一次失败原因；null = 未失败过或已成功。 */
     val lastError: String? get() = status.lastError
 }
-
-/**
- * 按设置确保网关在运行（热切换/备份恢复后调用）。
- *
- * - JVM：`useEchGate` 开着就经门面 `EchGateRuntime.start()`（已在运行则 no-op；
- *   运行时意外死亡后借此复活）；
- * - iOS：运行时由 Swift 壳（`EchGateBootstrap`）**无条件**起服、端口经
- *   `EchGatePortReporter` 回填，Kotlin 侧没有"拉起"这回事，故这里是 no-op ——
- *   不是"iOS 没有网关"。
- */
-expect fun ensureEchGateway()

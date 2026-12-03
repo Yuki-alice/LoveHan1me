@@ -20,18 +20,8 @@ import platform.UIKit.UIViewController
 import lovehan1me.Res
 import lovehan1me.complete_cloudflare_verification_with_warning
 
-/**
- * M1/M2 iOS 入口：Xcode 工程把返回的 UIViewController 设为 rootViewController。
- *
- * 启动链与桌面 Main.kt 对齐（DataStore 初始化 + Settings 装配）。
- * M2 起使用须知/来源确认门控进共享 App，此处不再自动置位。
- * `DataStoreManager` 的作用域是 `Dispatchers.Default`，此处主线程
- * `runBlocking` 不会与 `Dispatchers.Main` 死锁；try/catch 保证初始化失败也不炸启动屏
- *（首页走 loading + 重试）。
- *
- * 图片加载无需注册单例：`rememberHanimeImageLoader` 的 iosMain actual 自带默认构造。
- */
-fun MainViewController(): UIViewController {
+/** Installs startup settings before the shell reads the Rust gateway configuration. */
+fun prepareIosApp() {
     runCatching {
         runBlocking {
             DataStoreManager.initialize()
@@ -41,6 +31,9 @@ fun MainViewController(): UIViewController {
             applyAppLanguage(SettingsRepository.current.appLanguage)
         }
     }
+}
+
+fun MainViewController(): UIViewController {
     return ComposeUIViewController {
         App(
             // M5-5：CF 人机验证走系统 WebKit（WKWebView 直嵌），替代占位页

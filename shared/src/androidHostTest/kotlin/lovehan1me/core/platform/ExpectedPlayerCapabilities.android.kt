@@ -6,6 +6,6 @@ actual val expectedPlayerCapabilities: PlayerPlatformCapabilities =
         fullscreen = true,
         brightness = true,
         pipMode = true,
-        gateRewrite = true,
+        gateRewrite = false,
         mediaProxy = false,
     )

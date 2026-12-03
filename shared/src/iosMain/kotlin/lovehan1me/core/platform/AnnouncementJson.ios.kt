@@ -7,6 +7,5 @@ package lovehan1me.core.platform
  * 而是本仓的**第三方直连客户端** `createThirdPartyClient`（带 DNS 覆盖与 UA，
  * 不走 ECH 网关）只有 jvm 实现。直接换 `createPlainHttpClient` 就能编译通过，
  * 但那会绕开代理配置 —— 配了代理的用户会连不上，属于把「功能缺失」换成「静默走错出口」。
- * 要做就先把第三方 client 的 iOS 实现补齐，见 `docs/decisions.md`。
  */
 actual suspend fun performAnnouncementJsonRequest(): String? = null

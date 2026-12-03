@@ -8,3 +8,5 @@ package lovehan1me.core.domain.exception
  * @time 2023/08/07 007 12:45
  */
 open class CloudflareBlockedException(reason: String) : RuntimeException(reason)
+
+internal class CloudflareRetryRejectedException(reason: String) : CloudflareBlockedException(reason)

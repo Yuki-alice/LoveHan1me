@@ -14,8 +14,7 @@ import lovehan1me.data.network.createCdnFetchClient
 
 // P6d-2：jvmMain 真实现。构造照抄 getchu 版（OkHttp + HanimeDns + 代理选择器），
 // 只是去掉 getchu 域名特化头（通用加载器）；同时覆盖 Android 和桌面。
-// 图片同样在 CDN 上（`vdownload.hembed.com/image/…`），和视频一样被 SNI 阻断，
-// 故同样常驻 EchGateInterceptor（网关未运行时放行，行为与接入前一致）。
+// 与图片保存共用当前 DNS、代理与 ECH 设置。
 //
 // A1：**进程级单例化**。此前这里用 `remember(context, isInspectionMode) { … }` 构造
 // ImageLoader，而 remember 的作用域是**调用点** —— 8 个调用点各持有一个实例，每个实例

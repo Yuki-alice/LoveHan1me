@@ -25,15 +25,20 @@ import lovehan1me.feature.player.PlayerNetworkConfig
  * ./gradlew --stop
  * ./gradlew :shared:desktopTest --tests '*DesktopMpvPlaybackLiveTest*'
  * ```
- * `HAN1ME_MPV_LIVE_PROXY` 留空即验证"直连"路径（应当失败，用来复现根因）。
+ * `HAN1ME_MPV_LIVE_PROXY` 留空验证普通直连。可传入本地 HTTP 服务上的测试片源。
  */
 class DesktopMpvPlaybackLiveTest {
 
     @Test
-    fun `经代理能打开视频流`() {
-        val url = System.getenv("HAN1ME_MPV_LIVE_URL")?.takeIf { it.isNotBlank() }
+    fun playsProgressiveMedia() = verifyPlayback("HAN1ME_MPV_LIVE_URL")
+
+    @Test
+    fun playsHlsPlaylist() = verifyPlayback("HAN1ME_MPV_LIVE_HLS_URL")
+
+    private fun verifyPlayback(variable: String) {
+        val url = System.getenv(variable)?.takeIf { it.isNotBlank() }
         if (url == null) {
-            println("[skip] 未设 HAN1ME_MPV_LIVE_URL —— 跳过真实播放冒烟（见类 KDoc）")
+            println("[skip] 未设 $variable —— 跳过真实播放冒烟（见类 KDoc）")
             return
         }
         val proxy = System.getenv("HAN1ME_MPV_LIVE_PROXY")?.takeIf { it.isNotBlank() }
@@ -72,5 +77,4 @@ class DesktopMpvPlaybackLiveTest {
 internal fun liveNetwork(proxy: String?): PlayerNetworkConfig = object : PlayerNetworkConfig {
     override val userAgent: String = "live-probe"
     override fun proxyUrlFor(mediaUri: String): String? = proxy
-    override fun rewriteForGate(uri: String): Pair<String, Map<String, String>>? = null
 }

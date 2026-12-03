@@ -160,8 +160,23 @@ class EgressDiagnosisTest {
         assertEquals("HEALTHY", lines.first(), "第一行必须是结论（问题出在哪 + 下一步）")
         assertEquals(5, lines.size, "结论 1 行 + 四步 4 行")
         assertEquals("G · ok · 18080", lines[1], "网关步带端口证据")
-        assertEquals("R · ok · 网关", lines[2], "出口步带路由名证据")
+        assertEquals("R · ok · ECH", lines[2], "出口步带路由名证据")
         assertTrue(lines[3].startsWith("Q · ok · "), "质量步带计数证据：${lines[3]}")
         assertEquals("D · ok", lines[4], "域健康步无证据时不硬凑分隔符")
+    }
+
+    @Test
+    fun `直连诊断使用 ECH 事件且省略网关进程状态`() {
+        val diagnosis = egressDiagnosis(
+            nowMs = now,
+            healthOf = healthOf(),
+            gate = null,
+            events = listOf(event(RouteId.Gate, AttemptOutcome.Success, rttMs = 120)),
+        )
+
+        assertEquals(DiagnosisVerdict.Healthy, diagnosis.verdict)
+        assertEquals(listOf(DiagnosisStepKind.Route, DiagnosisStepKind.Quality, DiagnosisStepKind.Domain),
+            diagnosis.steps.map { it.kind })
+        assertEquals("ECH", stepOf(diagnosis, DiagnosisStepKind.Route).evidence)
     }
 }

@@ -61,7 +61,7 @@ data class EgressStatusSnapshot(
  */
 fun egressStatusSnapshot(
     nowMs: Long,
-    useEchGate: Boolean = runCatching { SettingsRepository.useEchGate }.getOrDefault(false),
+    useEchGate: Boolean = false,
     proxyUsable: Boolean = runCatching { currentProxyState() }.getOrDefault(ProxyState.None).isUsable,
     healthOf: (DomainClass) -> RouteHealth = { RouteRegistry.healthOf(it) },
     tracked: List<DomainClass> = TRACKED_EGRESS_DOMAINS,
@@ -323,10 +323,10 @@ data class EgressDiagnosis(
 fun egressDiagnosis(
     nowMs: Long = currentEpochMillis(),
     windowMs: Long = EGRESS_OUTLET_WINDOW_MS,
-    useEchGate: Boolean = runCatching { SettingsRepository.useEchGate }.getOrDefault(false),
+    useEchGate: Boolean = false,
     proxyUsable: Boolean = runCatching { currentProxyState() }.getOrDefault(ProxyState.None).isUsable,
     healthOf: (DomainClass) -> RouteHealth = { RouteRegistry.healthOf(it) },
-    gate: EchGateStatus = EchGate.status,
+    gate: EchGateStatus? = EchGate.status,
     events: List<EgressEvent> = EgressEvents.recent(),
 ): EgressDiagnosis {
     val snapshot = egressStatusSnapshot(nowMs, useEchGate, proxyUsable, healthOf)
@@ -340,6 +340,7 @@ fun egressDiagnosis(
         is EchGateStatus.Exited -> DiagnosisStep(DiagnosisStepKind.Gateway, DiagnosisStatus.Fail, gate.lastError.orEmpty())
         is EchGateStatus.Stopped -> DiagnosisStep(DiagnosisStepKind.Gateway, DiagnosisStatus.Unknown, "")
         is EchGateStatus.Idle -> DiagnosisStep(DiagnosisStepKind.Gateway, DiagnosisStatus.Unknown, "")
+        null -> null
     }
 
     // 步 2 · 出口：这次走的是网关还是当前网络出口。
@@ -379,14 +380,14 @@ fun egressDiagnosis(
         else -> DiagnosisVerdict.Healthy
     }
 
-    return EgressDiagnosis(listOf(gateway, route, quality, domain), verdict)
+    return EgressDiagnosis(listOfNotNull(gateway, route, quality, domain), verdict)
 }
 
 /** 质量步的证据串：次数 / 失败 / 均值 RTT / 网关成功率（有样本才附 RTT 与成功率）。 */
 private fun qualityEvidence(outlet: EgressOutlet): String = buildString {
     append("${outlet.attempts} · fail ${outlet.failures}")
     if (outlet.avgRttMs >= 0) append(" · rtt ${outlet.avgRttMs}ms")
-    outlet.gateSuccessRate?.let { append(" · gate ${(it * 100).toInt()}%") }
+    outlet.gateSuccessRate?.let { append(" · ECH ${(it * 100).toInt()}%") }
 }
 
 /**
@@ -485,7 +486,7 @@ fun EgressEventRow.title(): String = "$domain · ${route.displayName()} · $outc
  * 也可能就是直连，HTTP 执行层不区分（见 [RouteId] 的 KDoc 与审阅 F4）。
  */
 fun RouteId.displayName(): String = when (this) {
-    RouteId.Gate -> "网关"
+    RouteId.Gate -> "ECH"
     RouteId.Default -> "当前网络出口"
     RouteId.GateTunnel -> "网关隧道"
 }

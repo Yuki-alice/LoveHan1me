@@ -41,6 +41,8 @@ kotlin {
             implementation(libs.cmp.material3)
             implementation(libs.media3.exoplayer)
             implementation(libs.media3.exoplayer.hls)
+            implementation(libs.media3.datasource.okhttp)
+            api(libs.okhttp)
             implementation(libs.media3.effect)
             implementation(libs.core.ktx)
             implementation(libs.coroutines.android)

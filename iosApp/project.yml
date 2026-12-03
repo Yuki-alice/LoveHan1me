@@ -38,6 +38,9 @@ targets:
       #    只写 path 不写 properties 会把已提交的键全部清掉
       #    （实测丢过 UIBackgroundModes / UIFileSharingEnabled，导致画中画与文件访问失效）。
       properties:
+        CFBundleShortVersionString: "0.0.1"
+        NSPhotoLibraryAddUsageDescription: 保存截图与录制的 GIF 到相簿，拒绝后仍可在「文件」App 内找到（见保存提示）。
+        NSPhotoLibraryUsageDescription: 保存截图到相簿（传统鉴权弹窗用，与上条同语义）。
         CADisableMinimumFrameDurationOnPhone: true
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
@@ -47,8 +50,7 @@ targets:
         # 没有它，系统把 App 当老应用跑兼容信箱模式，在新比例 iPhone 上下补黑边
         # （iPhone 17 模拟器实测）。空字典即默认启动屏，只起“声明新屏支持”作用。
         UILaunchScreen: {}
-        # ECH 网关走 http://127.0.0.1 明文回环：没有它，ATS 直接掐掉网关流量。
-        # NSAllowsLocalNetworking 只放行本地网络，对外仍强制 HTTPS。
+        # 允许用户配置本地网络镜像。
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
     settings:
@@ -69,11 +71,6 @@ targets:
     dependencies:
       # xcodegen 不直接支持 Gradle 框架产物，改由脚本阶段产出并手动链接
       - sdk: UIKit.framework
-      # 本地 ECH 网关运行时（`echgate/build-ios.sh` 产物，gomobile xcframework）。
-      # embed+codeSign：随 App  bundle 分发并签名，真机缺签名会启动闪退。
-      - framework: libs/Echgate.xcframework
-        embed: true
-        codeSign: true
     preBuildScripts:
       # 构建前先编译共享模块框架（Kotlin 1.9.20+ 提供的集成任务）
       - name: Build Shared Kotlin Framework

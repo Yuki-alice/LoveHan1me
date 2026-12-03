@@ -86,10 +86,7 @@ import lovehan1me.cancel
 import lovehan1me.attention
 import lovehan1me.site.hanime1.Parser
 import lovehan1me.data.network.CdnIpProbe
-import lovehan1me.data.network.EchGateRuntime
 import lovehan1me.data.network.DohConfig
-import lovehan1me.data.network.ECH_GATE_TIMEOUT_SEC_MAX
-import lovehan1me.data.network.ECH_GATE_TIMEOUT_SEC_MIN
 import lovehan1me.data.network.HanimeDns
 import lovehan1me.data.network.HanimeProxySelector
 import lovehan1me.data.network.NetworkConfigManager
@@ -99,21 +96,20 @@ import lovehan1me.core.platform.rememberBackupImportLauncher
 import lovehan1me.data.network.ServiceCreator
 import lovehan1me.core.domain.model.ProxyMode
 import lovehan1me.data.network.egress.ForceMode
+import lovehan1me.data.network.egress.currentForceMode
+import lovehan1me.data.network.egress.forCurrentTransport
 import lovehan1me.data.network.egress.parseProxyRuleHosts
 import lovehan1me.data.network.egress.proxyRuleSummary
 import lovehan1me.data.network.egress.RouteRegistry
 import lovehan1me.data.network.egress.EgressEvents
 import lovehan1me.data.network.egress.EgressDiagnosisTexts
-import lovehan1me.data.network.egress.EgressStatusTexts
 import lovehan1me.data.network.egress.EgressOutletTexts
 import lovehan1me.data.network.egress.buildEgressExport
 import lovehan1me.data.network.egress.egressDiagnosis
 import lovehan1me.data.network.egress.formatReport
 import lovehan1me.data.network.egress.detail
 import lovehan1me.data.network.egress.egressOutlet
-import lovehan1me.data.network.egress.egressStatusSnapshot
 import lovehan1me.data.network.egress.formatLine
-import lovehan1me.data.network.egress.formatLines
 import lovehan1me.data.network.egress.recentEgressRows
 import lovehan1me.data.network.egress.title
 import lovehan1me.core.domain.state.WebsiteState
@@ -217,36 +213,13 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
     val watchFailedHttpTemplate = stringResource(Res.string.custom_mirror_site_watch_test_failed_http)
     val watchFailedTemplate = stringResource(Res.string.custom_mirror_site_watch_test_failed)
     val loadingText = stringResource(Res.string.loading)
-    // 网关状态行：2s 轮询一次运行态（端口/拉起中/失败原因），用户报障时先看这里。
-    var gateStatusTick by remember { mutableIntStateOf(0) }
+    // Refresh the route summary and event list together.
+    var diagnosticsTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
             delay(2_000L)
-            gateStatusTick++
+            diagnosticsTick++
         }
-    }
-    val gateRunningTemplate = stringResource(Res.string.ech_gate_status_running)
-    val gateStartingText = stringResource(Res.string.ech_gate_status_starting)
-    val gateStoppedText = stringResource(Res.string.ech_gate_status_stopped)
-    val gateFailedTemplate = stringResource(Res.string.ech_gate_status_failed)
-    val triMeltedTemplate = stringResource(Res.string.egress_tri_melted)
-    val triUnstableTemplate = stringResource(Res.string.egress_tri_unstable)
-    val triNoRouteText = stringResource(Res.string.egress_tri_no_route)
-    // 三态与诊断的判定本体已上提到 commonMain 纯函数（iOS 网络页要用同一份）：
-    // 这里只剩"取快照 + 按本地化文案排版"，不再自己算熔断域。
-    val snapshot = remember(gateStatusTick, settings) { egressStatusSnapshot(currentEpochMillis()) }
-    val echGateStatus = remember(snapshot) {
-        snapshot.formatLines(
-            EgressStatusTexts(
-                running = gateRunningTemplate,
-                starting = gateStartingText,
-                stopped = gateStoppedText,
-                failed = gateFailedTemplate,
-                melted = triMeltedTemplate,
-                unstable = triUnstableTemplate,
-                noRoute = triNoRouteText,
-            )
-        )
     }
     // B1-6「当前出口」：近 10 分钟窗口的出口分布 + 网关口径成功率。
     // 与三态同源（都读 commonMain 的 EgressEvents / 判定），随同一个 2s tick 刷新。
@@ -257,14 +230,14 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
         none = stringResource(Res.string.egress_outlet_none),
         acceptance = stringResource(Res.string.egress_ech_acceptance),
     )
-    val egressOutletLine = remember(gateStatusTick, outletTexts) {
+    val egressOutletLine = remember(diagnosticsTick, outletTexts) {
         egressOutlet(currentEpochMillis()).formatLine(outletTexts)
     }
     // 诊断事件（2s tick 刷新，近 50 条）与导出文本同源；时间口径由 commonMain 统一给出。
-    val egressEvents = remember(gateStatusTick) {
+    val egressEvents = remember(diagnosticsTick) {
         recentEgressRows(50).map { row -> EgressEventUi(title = row.title(), detail = row.detail()) }
     }
-    val egressExportText = remember(gateStatusTick) {
+    val egressExportText = remember(diagnosticsTick) {
         buildEgressExport(EgressEvents.recent().takeLast(50))
     }
     // B4-4 诊断报告结论层：结论与四步判定全由 commonMain `egressDiagnosis`/`formatReport` 给出，
@@ -285,20 +258,20 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
         verdictUnstable = stringResource(Res.string.egress_report_verdict_unstable),
         verdictNoData = stringResource(Res.string.egress_report_verdict_no_data),
     )
-    val egressReport = remember(gateStatusTick, diagnosisTexts) {
-        egressDiagnosis(currentEpochMillis()).formatReport(diagnosisTexts)
+    val egressReport = remember(diagnosticsTick, diagnosisTexts) {
+        egressDiagnosis(currentEpochMillis(), gate = null).formatReport(diagnosisTexts)
     }
     val uiState = remember(
         settings, unknownText, domainDefaultText, domainAlternativeText, directText,
         systemProxyText, httpProxyTemplate, socksProxyTemplate, nodeLatencyText,
-        dohDisabledText, dohConflictText, customText, echGateStatus,
-        egressOutletLine, snapshot,
+        dohDisabledText, dohConflictText, customText,
+        egressOutletLine,
     ) {
         buildNetworkSettingsUiState(
             domainDefaultText, domainAlternativeText, directText, systemProxyText,
             httpProxyTemplate, socksProxyTemplate, nodeLatencyText,
-            dohDisabledText, dohConflictText, customText, echGateStatus,
-            egressOutletLine, snapshot.gateRetryable,
+            dohDisabledText, dohConflictText, customText,
+            egressOutletLine,
         )
     }
     val customMirrorInvalidText = stringResource(Res.string.custom_mirror_site_invalid)
@@ -399,13 +372,14 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
     val proxyMode = SettingsRepository.proxyMode
     val proxyRuleHosts = SettingsRepository.proxyRuleHosts
     val autoMirrorGuard = SettingsRepository.autoMirrorGuard
-    val perDomainForceMode = SettingsRepository.perDomainForceMode
-    val echGateTimeoutSec = SettingsRepository.echGateTimeoutSec
+    val perDomainForceMode = SettingsRepository.perDomainForceMode.mapValues { (_, mode) ->
+        mode.forCurrentTransport()
+    }
     val echGateDohUrl = SettingsRepository.echGateDohUrl
     val echGateEchB64 = SettingsRepository.echGateEchB64
     val proxyRule = proxyRuleSummary(
         mode = proxyMode,
-        force = runCatching { SettingsRepository.egressForceMode }.getOrDefault(ForceMode.Auto),
+        force = currentForceMode(),
         siteHost = runCatching { SimpleUri(SettingsRepository.baseUrl).host }.getOrNull(),
         userRules = parseProxyRuleHosts(proxyRuleHosts),
     )
@@ -504,10 +478,7 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
                 // 网关会把它按域缓进 plan 里（`plans` 是包级 map，失效只走 upstream error）。
                 // 所以重启的是**网关**，不是整个应用 —— 用户不会看到应用重启，只是网关换一批种子。
                 CdnIpProbe.invalidate()
-                if (SettingsRepository.useEchGate) {
-                    EchGateRuntime.stop()
-                    EchGateRuntime.start()
-                }
+                ServiceCreator.evictConnectionPools()
             }
         },
         onAutoBuiltInHostsChange = { value ->
@@ -520,21 +491,8 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
         onUseEchGateChange = { value ->
             coroutineScope.launch {
                 SettingsRepository.update { it.copy(useEchGate = value) }
-                // 网关是进程外/进程内运行时，开关就是它的生死。拦截器常驻且自己看端口，
-                // 无需重建客户端；这里只经门面转达，不碰任何具体运行时实现。
-                // 用户主动开关 = 重新给一次机会：把各域健康度归零，否则刚被熔断过的网关
-                // 会在冷却期内"开了也不管事"，看起来像开关失灵。
                 RouteRegistry.reset()
-                if (value) EchGateRuntime.start() else EchGateRuntime.stop()
-            }
-        },
-        // B1-7：一键重试。与"重开开关"同语义 —— 先把各域健康度归零（刚被熔断过的网关
-        // 会在冷却期内"重试了也不管事"），再让门面重新拉起。start() 对 Failed/Exited
-        // 不会短路（只有 port>0 / starting 才短路），所以这里无需先 stop()。
-        onRetryEchGate = {
-            coroutineScope.launch {
-                RouteRegistry.reset()
-                EchGateRuntime.start()
+                ServiceCreator.evictConnectionPools()
             }
         },
         onSaveCustomHosts = { data ->
@@ -606,10 +564,7 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
                 // 必须重启网关才能进/退代理模式；与 F21（改 hosts 重启网关）同模式。
                 // Android/iOS 起服器尚未接该参数（mobile.go `StartFlat` 无此形参），重启对它们
                 // 只是同模式重启一次、无害，等移动端接好参数后此处自动生效。
-                if (SettingsRepository.useEchGate) {
-                    EchGateRuntime.stop()
-                    EchGateRuntime.start()
-                }
+                ServiceCreator.evictConnectionPools()
             }
         },
         embedded = embedded,
@@ -635,10 +590,9 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
                 }
             }
         },
-        echGateTimeoutSec = echGateTimeoutSec,
         echGateDohUrl = echGateDohUrl,
         echGateEchB64 = echGateEchB64,
-        onSaveGateArgs = { timeoutSec, dohUrl, echB64 ->
+        onSaveGateArgs = { dohUrl, echB64 ->
             if (dohUrl.isNotBlank() && !dohUrl.startsWith("https://")) {
                 coroutineScope.launch { AppToast.warning(getString(Res.string.gate_args_invalid_doh)) }
                 return@NetworkSettingsScreen
@@ -650,21 +604,11 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
             coroutineScope.launch {
                 SettingsRepository.update {
                     it.copy(
-                        echGateTimeoutSec = timeoutSec.coerceIn(
-                            ECH_GATE_TIMEOUT_SEC_MIN,
-                            ECH_GATE_TIMEOUT_SEC_MAX,
-                        ),
                         echGateDohUrl = dohUrl,
                         echGateEchB64 = echB64,
                     )
                 }
-                // 网关参数只在启动时收一次：改完必须重启网关才能生效。
-                // 与改代理同模式（见 onApplyProxy）；Android/iOS 同走门面，
-                // 参数接好的一端自动生效（iOS 尚未接 B4-3b/c，重启对它无害）。
-                if (SettingsRepository.useEchGate) {
-                    EchGateRuntime.stop()
-                    EchGateRuntime.start()
-                }
+                ServiceCreator.evictConnectionPools()
             }
         },
         onSaveProxyRuleHosts = { text ->
@@ -684,7 +628,7 @@ actual fun NetworkSettingsRouteScreen(embedded: Boolean) {
                 HanimeProxySelector.rebuildNetwork()
             }
         },
-        forceMode = SettingsRepository.egressForceMode.name,
+        forceMode = currentForceMode().name,
         onForceModeChange = { name ->
             coroutineScope.launch {
                 SettingsRepository.update { it.copy(egressForceMode = name) }
@@ -820,9 +764,7 @@ private fun buildNetworkSettingsUiState(
     dohDisabled: String,
     dohConflict: String,
     custom: String,
-    echGateStatus: String,
     egressOutlet: String,
-    gateRetryable: Boolean,
 ): NetworkSettingsUiState {
     return NetworkSettingsUiState(
         domainName = SettingsRepository.baseUrl,
@@ -844,9 +786,7 @@ private fun buildNetworkSettingsUiState(
         useBuiltInHosts = SettingsRepository.useBuiltInHosts,
         autoBuiltInHosts = SettingsRepository.autoBuiltInHosts,
         useEchGate = SettingsRepository.useEchGate,
-        echGateStatus = echGateStatus,
         egressOutlet = egressOutlet,
-        gateRetryable = gateRetryable,
         useCustomMirrorSite = SettingsRepository.useCustomMirrorSite,
         customMirrorSite = SettingsRepository.customMirrorSite,
         appendCustomMirrorPath = SettingsRepository.appendCustomMirrorPath,
@@ -854,34 +794,6 @@ private fun buildNetworkSettingsUiState(
         dohSummary = buildDohSummary(dohDisabled, dohConflict, custom),
         delaySummary = nodeLatency,
     )
-}
-
-private fun normalizeCustomMirrorSite(url: String): String? {
-    val trimmed = url.trim().trimEnd('/')
-    val uri = SimpleUri(trimmed)
-    if (uri.scheme != "https" || uri.host.isNullOrBlank()) return null
-    if (uri.query.isNotEmpty() || uri.fragment.isNotEmpty()) return null
-    return url.trim()
-}
-
-/**
- * P6d-4：本文件对 android.net.Uri 的用法子集（scheme/authority/host/query/fragment）的
- * 纯字符串切片等价实现——宽容解析、字段缺失返回空串/null、不抛异常。
- */
-private class SimpleUri(url: String) {
-    private val beforeFragment = url.substringBefore('#')
-    val fragment: String = url.substringAfter('#', "")
-    val query: String = beforeFragment.substringAfter('?', "")
-    private val beforeQuery = beforeFragment.substringBefore('?')
-    private val schemeCandidate = beforeQuery.substringBefore("://", missingDelimiterValue = "")
-    val scheme: String? = schemeCandidate.takeIf { it.isNotEmpty() && it.length < beforeQuery.length }?.lowercase()
-    private val afterScheme = if (scheme != null) beforeQuery.substringAfter("://") else beforeQuery
-    val authority: String = afterScheme.substringBefore('/')
-    val host: String? = authority
-        .substringAfterLast('@', authority)
-        .substringBefore(':')
-        .takeIf { it.isNotBlank() }
-        ?.lowercase()
 }
 
 private fun testCustomMirrorSite(

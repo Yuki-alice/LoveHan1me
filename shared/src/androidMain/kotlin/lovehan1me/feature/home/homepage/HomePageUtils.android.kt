@@ -47,7 +47,7 @@ actual suspend fun saveImageToGallery(imageUrl: String): Boolean {
  * 常驻的保存用加载器（不是每次保存新建一个）。
  *
  * 与 `rememberHanimeImageLoader` 的取图链同源：`createCdnFetchClient()` 里带着
- * `HanimeDns` / `HanimeProxySelector` / `EchGateInterceptor`，所以保存图片与浏览、
+ * `HanimeDns` / `HanimeProxySelector` / `DirectEchInterceptor`，所以保存图片与浏览、
  * 下载走的是同一条出口；共享同一个连接池与 ImageLoader 缓存，也不再有"每次保存
  * 各开一个连接池"的浪费。
  */

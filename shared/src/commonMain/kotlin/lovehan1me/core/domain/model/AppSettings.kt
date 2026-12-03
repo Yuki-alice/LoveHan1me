@@ -213,14 +213,7 @@ data class AppSettings(
      * 失效就是断网，而它又没有回退。"探测 + 回退"才是可以默认打开的形态。
      */
     val autoBuiltInHosts: Boolean = true,
-    /**
-     * 是否启用本地 ECH 网关（`echgate`）出站。
-     *
-     * 默认开（实验性）：项目的目标是免梯直连，网关失败时所有改写层自动放行、
-     * 走原有机制（代理 / 内置 hosts / DoH），与关闭行为一致，故默认开是安全的。
-     * 无运行时的平台（移动端待接入）开着也无害。
-     * 用户手动关掉后予以尊重，不再自愈拉起。
-     */
+    /** Android 和桌面可对支持的 HTTPS 域启用 ECH。字段名用于兼容已有配置。 */
     val useEchGate: Boolean = true,
     /**
      * 手动强制选路（调度器逃生舱）。
@@ -238,7 +231,7 @@ data class AppSettings(
      *
      * **§6.2 优先级（显式覆盖默认）**：每域覆盖 > 全局 [egressForceMode]；每域 `ForceProxy` /
      * `ForceDirect` 会**真正**作用到客户端代理选择器（`HanimeProxySelector`），优先于
-     * `ProxyMode.Rules` 的"第三方恒直连"。`ForceGate` 下代理不参与（请求被改写到回环网关）。
+     * `ProxyMode.Rules` 的"第三方恒直连"。旧 `ForceGate` 在运行时按 `Auto` 读取。
      */
     val perDomainForceMode: Map<String, String> = emptyMap(),
     val customHostsData: String = "",
@@ -267,28 +260,11 @@ data class AppSettings(
      * 默认 [AutoMirrorGuard.RequireClearance]：不在目标域没有 clearance 时贸然自动切。
      */
     val autoMirrorGuard: AutoMirrorGuard = AutoMirrorGuard.RequireClearance,
-    /**
-     * 网关上游超时秒（B4-3a/F15）：Go `--timeout` / gomobile `timeoutMs`。
-     * 注意这是**上游整单预算**（拨号 + 取数，见 `gate.go` 的 `connTimeout` 上下文），
-     * 不是单纯的建连超时。读侧钳到 [ECH_GATE_TIMEOUT_SEC_MIN, ECH_GATE_TIMEOUT_SEC_MAX]，
-     * 常量收在 `EchGateArgs.kt`（model 层只存裸值）。
-     */
+    /** 旧网关的超时，随备份读写保留。 */
     val echGateTimeoutSec: Int = 15,
-    /**
-     * 网关取 ECH 配置的 DoH 端点（B4-3a/F15）：Go `--doh` / gomobile `dohURL`。
-     * 空 = 网关默认值（`https://dns.alidns.com/resolve`）。
-     *
-     * ⚠️ 必须是 **JSON 端点**（网关发 `Accept: application/dns-json`），wire 格式
-     * （如 `…/dns-query` 的 RFC8484 报文）在这里拿不到 ECH —— App 侧 DoH 预设
-     * 恰是 wire 格式，所以**不跟随 App 的 DoH 设置**，此处独立填写。
-     * 存原文；读侧只认 `https://` 开头（明文 DoH 比默认值更糟，直接丢弃）。
-     */
+    /** 查询 ECH 配置的 HTTPS JSON DoH 端点。留空使用内置解析器。 */
     val echGateDohUrl: String = "",
-    /**
-     * 手填 ECH 公钥配置 base64（B4-3a/F15）：Go `--ech-b64` / gomobile `echB64`。
-     * 空 = 网关经 DoH 自取。非空但解不开时网关静默回退 DoH（见 `resolveECHConfig`），
-     * 故读侧只做空白归一、不做格式拦截；格式校验在设置页保存时做（toast 拒绝）。
-     */
+    /** 可选的 base64 ECH 公钥配置。留空自动获取。 */
     val echGateEchB64: String = "",
     /**
      * 桌面专用：CF 验证浏览器**自报的真实 UA**（空 = 尚未采集）。

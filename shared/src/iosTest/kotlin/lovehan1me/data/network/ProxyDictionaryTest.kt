@@ -1,5 +1,27 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package lovehan1me.data.network
 
+import kotlinx.cinterop.reinterpret
+import platform.CFNetwork.CFNetworkCopyProxiesForURL
+import platform.CFNetwork.kCFProxyTypeHTTP
+import platform.CFNetwork.kCFProxyTypeHTTPS
+import platform.CFNetwork.kCFProxyTypeKey
+import platform.CFNetwork.kCFProxyTypeNone
+import platform.CFNetwork.kCFProxyTypeSOCKS
+import platform.CoreFoundation.CFArrayGetValueAtIndex
+import platform.CoreFoundation.CFDataCreate
+import platform.CoreFoundation.CFDictionaryGetValue
+import platform.CoreFoundation.CFStringCompare
+import platform.CoreFoundation.CFPropertyListCreateWithData
+import platform.CoreFoundation.CFRelease
+import platform.CoreFoundation.CFStringCreateWithCString
+import platform.CoreFoundation.CFStringRef
+import platform.CoreFoundation.CFURLCreateWithString
+import platform.CoreFoundation.kCFCompareEqualTo
+import platform.CoreFoundation.kCFStringEncodingUTF8
+import platform.Foundation.NSPropertyListSerialization
+import platform.Foundation.NSPropertyListXMLFormat_v1_0
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -11,6 +33,54 @@ import kotlin.test.assertTrue
  * 关闭系统代理 / SOCKS 兼容性"两项手工验收见活计划（未验）。
  */
 class ProxyDictionaryTest {
+
+    @Test
+    fun cfNetworkSelectsHttpProxyAndBypassesGateway() {
+        val settings = proxyDictionaryFor(HProxyTypes.TYPE_HTTP, "127.0.0.1", 8101)!!
+        assertProxyType("http://test.example/", settings, kCFProxyTypeHTTP)
+        assertProxyType("https://test.example/", settings, kCFProxyTypeHTTPS)
+        assertProxyType("http://127.0.0.1:18080/", settings, kCFProxyTypeNone)
+        val socks = proxyDictionaryFor(HProxyTypes.TYPE_SOCKS, "127.0.0.1", 8102)!!
+        assertProxyType("https://test.example/", socks, kCFProxyTypeSOCKS)
+    }
+
+    private fun assertProxyType(url: String, settings: Map<Any?, Any?>, expected: CFStringRef?) {
+        val plist = checkNotNull(NSPropertyListSerialization.dataWithPropertyList(
+            settings, NSPropertyListXMLFormat_v1_0, 0u, null,
+        ))
+        val data = checkNotNull(CFDataCreate(null, plist.bytes?.reinterpret(), plist.length.toLong()))
+        try {
+            val dictionary = checkNotNull(CFPropertyListCreateWithData(null, data, 0u, null, null))
+            try {
+                val text = checkNotNull(CFStringCreateWithCString(null, url, kCFStringEncodingUTF8))
+                try {
+                    val target = checkNotNull(CFURLCreateWithString(null, text, null))
+                    try {
+                        val result = checkNotNull(CFNetworkCopyProxiesForURL(target, dictionary.reinterpret()))
+                        try {
+                            val proxy = checkNotNull(CFArrayGetValueAtIndex(result, 0))
+                            val type = checkNotNull(CFDictionaryGetValue(proxy.reinterpret(), kCFProxyTypeKey))
+                            assertEquals(
+                                kCFCompareEqualTo,
+                                CFStringCompare(type.reinterpret(), expected, 0u),
+                                "Unexpected CFNetwork proxy type for $url",
+                            )
+                        } finally {
+                            CFRelease(result)
+                        }
+                    } finally {
+                        CFRelease(target)
+                    }
+                } finally {
+                    CFRelease(text)
+                }
+            } finally {
+                CFRelease(dictionary)
+            }
+        } finally {
+            CFRelease(data)
+        }
+    }
 
     @Test
     fun 直连档给空字典() {
@@ -25,27 +95,27 @@ class ProxyDictionaryTest {
     @Test
     fun HTTP档含HTTP与HTTPS两组键() {
         val dict = proxyDictionaryFor(HProxyTypes.TYPE_HTTP, "192.168.1.10", 8888)!!
-        assertEquals(1, dict["kCFNetworkProxiesHTTPEnable"])
-        assertEquals("192.168.1.10", dict["kCFNetworkProxiesHTTPProxy"])
-        assertEquals(8888, dict["kCFNetworkProxiesHTTPPort"])
-        assertEquals(1, dict["kCFNetworkProxiesHTTPSEnable"])
-        assertEquals("192.168.1.10", dict["kCFNetworkProxiesHTTPSProxy"])
-        assertEquals(8888, dict["kCFNetworkProxiesHTTPSPort"])
+        assertEquals(1, dict["HTTPEnable"])
+        assertEquals("192.168.1.10", dict["HTTPProxy"])
+        assertEquals(8888, dict["HTTPPort"])
+        assertEquals(1, dict["HTTPSEnable"])
+        assertEquals("192.168.1.10", dict["HTTPSProxy"])
+        assertEquals(8888, dict["HTTPSPort"])
     }
 
     @Test
     fun SOCKS档含SOCKS组键() {
         val dict = proxyDictionaryFor(HProxyTypes.TYPE_SOCKS, "192.168.1.10", 1080)!!
-        assertEquals(1, dict["kCFNetworkProxiesSOCKSEnable"])
-        assertEquals("192.168.1.10", dict["kCFNetworkProxiesSOCKSProxy"])
-        assertEquals(1080, dict["kCFNetworkProxiesSOCKSPort"])
+        assertEquals(1, dict["SOCKSEnable"])
+        assertEquals("192.168.1.10", dict["SOCKSProxy"])
+        assertEquals(1080, dict["SOCKSPort"])
     }
 
     @Test
     fun 例外表恒含网关回环() {
         for (type in intArrayOf(HProxyTypes.TYPE_HTTP, HProxyTypes.TYPE_SOCKS)) {
             val dict = proxyDictionaryFor(type, "1.2.3.4", 8080)!!
-            val exceptions = dict[KEY_PROXY_EXCEPTIONS_LIST] as? List<*>
+            val exceptions = dict["ExceptionsList"] as? List<*>
             assertTrue(
                 exceptions != null && "127.0.0.1" in exceptions && "localhost" in exceptions,
                 "type=$type 的例外表必须含回环地址，网关改写流量不得进用户代理",

@@ -25,7 +25,10 @@ dependencyResolutionManagement {
         // （其余依赖仍优先走国内镜像，见下方顺序。）
         exclusiveContent {
             forRepository { mavenCentral() }
-            filter { includeGroup("org.openani.mediamp") }
+            filter {
+                includeGroup("org.openani.mediamp")
+                includeGroup("org.conscrypt")
+            }
         }
         // 同类问题：所有 com.github.* 组都来自 JitPack，镜像（aliyun/腾讯云）代理它们时
         // 元数据能拿到、jar 常缺 → `:app:assembleDebug` 的 transform 环节直接失败。

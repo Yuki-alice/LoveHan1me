@@ -3,7 +3,10 @@ package lovehan1me.data.network
 import lovehan1me.core.domain.model.ProxyMode
 import lovehan1me.data.SettingsRepository
 import lovehan1me.data.network.egress.DomainClass
+import lovehan1me.data.network.egress.EgressPurpose
 import lovehan1me.data.network.egress.ForceMode
+import lovehan1me.data.network.egress.classifyDomain
+import lovehan1me.data.network.egress.currentForceMode
 import lovehan1me.data.network.egress.GETCHU_HOST
 import lovehan1me.data.network.egress.isRestrictedHost
 import lovehan1me.data.network.egress.matchesProxyRule
@@ -19,9 +22,7 @@ import java.net.URI
  * 受 [EhViewer_CN_SXJ 中 EhProxySelector](https://github.com/xiaojieonly/Ehviewer_CN_SXJ/blob/BiLi_PC_Gamer/app/src/main/java/com/hippo/ehviewer/EhProxySelector.java)
  * 的启发，本项目的 [HanimeProxySelector] 也采用同样的思路实现代理功能。
  *
- * 在 ECH 网关架构里它是"兜底"：网关优先（[EchGatePolicy] 把流量改写到回环，
- * 这里对回环恒返回直连，避免绕出去再绕回来）；网关失败/未运行时，
- * 这里的 Direct/System/Http/Socks 判定即全部出口语义。
+ * Resolves system and app proxy settings for each destination.
  *
  * @project LoveHan1me
  * @author Yenaly Liew（上游原作者，见 NOTICE）
@@ -30,34 +31,18 @@ import java.net.URI
 // #issue-15: 添加系统代理功能
 class HanimeProxySelector : ProxySelector() {
 
-    private var delegation: ProxySelector? = null
-
     /**
-     * System 模式的委托目标（构造时抓的 JVM 默认选择器）。
-     *
-     * 构造时跳过栈里已有的 [HanimeProxySelector]：设置页每次改代理都会重建
-     * client（含新的选择器实例），若直接抓 `getDefault()`，Android 全局默认
-     * 本身就是旧实例——委托链随设置次数越长越长，语义还冻结在启动时。
+     * Retain the platform selector for when the process default points back to this wrapper.
+     * Android can replace the process default when a PAC configuration changes.
      */
-    private val alternative: ProxySelector = run {
-        var current = getDefault()
-        var guard = 0
-        while (current is HanimeProxySelector && guard++ < MAX_UNWRAP_DEPTH) {
-            current = current.capturedAlternative
-        }
-        current
-    } ?: NullProxySelector
+    private val alternative: ProxySelector = unwrapDefaultSelector() ?: NullProxySelector
 
-    /** [alternative] 的内联暴露，仅供同类解链用。 */
-    internal val capturedAlternative: ProxySelector get() = alternative
-
-    /** [updateProxy] 绑定时的代理类型；设置变更后在 [select] 里惰性重绑。 */
-    @Volatile
-    private var boundType: Int = Int.MIN_VALUE
-
-    init {
-        updateProxy()
+    private fun unwrapDefaultSelector(): ProxySelector? = when (val current = getDefault()) {
+        is HanimeProxySelector -> current.alternative
+        else -> current
     }
+
+    private fun systemProxySelector(): ProxySelector = unwrapDefaultSelector() ?: alternative
 
     companion object {
         // P6d-4：常量本体上移 commonMain（HProxyTypes），此处转发保持调用点零改动
@@ -66,21 +51,8 @@ class HanimeProxySelector : ProxySelector() {
         const val TYPE_HTTP = HProxyTypes.TYPE_HTTP
         const val TYPE_SOCKS = HProxyTypes.TYPE_SOCKS
 
-        /**
-         * 全进程共用一份。
-         *
-         * 它有两个不适合反复构造的理由：
-         * - `alternative` 在构造时抓 JVM 默认选择器；每处各 new 一个，就会各抓一次，
-         *   而 `resolveMediaProxyUrl` 是**每次加载视频**都 new 一个；
-         * - 委托链的解链（[MAX_UNWRAP_DEPTH]）随之反复发生。
-         *
-         * 惰性：`init` 会读设置，共享实例若随类加载立刻构造，会把"设置仓未就绪"
-         * 变成 `ExceptionInInitializerError`，而那时还没有任何请求需要代理。
-         */
+        /** Shared by clients so connection reuse and route selection use stable selector objects. */
         val SHARED: HanimeProxySelector by lazy { HanimeProxySelector() }
-
-        /** 解链保护：全局默认正常情况下最多嵌一层 Hanime 实例。 */
-        private const val MAX_UNWRAP_DEPTH = 8
 
         /**
          * 回环永不代理（HttpURLConnection/CDP 轮询/网关本地转发共用）。
@@ -179,34 +151,32 @@ class HanimeProxySelector : ProxySelector() {
         }
     }
 
-    private fun updateProxy() {
-        // 与 select() 同一读法：设置仓未就绪（极早的构造 / 单测）时按 System 处理，
-        // 不能让"还没准备好"变成构造失败。共享实例是惰性的，但仍可能早于 DataStore。
-        val type = runCatching { SettingsRepository.proxyType }.getOrDefault(TYPE_SYSTEM)
-        boundType = type
-        delegation = when (type) {
-            TYPE_DIRECT -> NullProxySelector
-            TYPE_SYSTEM -> alternative
-            TYPE_HTTP, TYPE_SOCKS -> null
-            else -> NullProxySelector
+    override fun select(uri: URI?): MutableList<Proxy> =
+        select(uri, domainClassForHost(uri?.host)?.let(::currentForceMode) ?: ForceMode.Auto)
+
+    internal fun forPurpose(purpose: EgressPurpose): ProxySelector = purposeSelectors.getValue(purpose)
+
+    private val purposeSelectors = EgressPurpose.entries.associateWith { purpose ->
+        object : ProxySelector() {
+            override fun select(uri: URI?): MutableList<Proxy> {
+                val domain = classifyDomain(uri?.toString().orEmpty(), purpose)
+                return select(uri, currentForceMode(domain))
+            }
+
+            override fun connectFailed(uri: URI?, address: SocketAddress?, failure: IOException?) {
+                this@HanimeProxySelector.connectFailed(uri, address, failure)
+            }
         }
     }
 
-    override fun select(uri: URI?): MutableList<Proxy> {
-        // 本地 ECH 网关就在本机：再交给外部代理，等于把流量绕出去又绕回来，
-        // 而且绕出去的那一段是明文 SNI——正是我们要躲的东西。
-        // 注意只 bypass 回环：IP 字面量在用户手填代理模式下仍要走代理
-        // （EchGatePolicy 的宽判定只用于"要不要进网关"，不用于"要不要走用户代理"）。
+    private fun select(uri: URI?, force: ForceMode): MutableList<Proxy> {
         val host = uri?.host
         if (host == "127.0.0.1" || host == "localhost" || host == "[::1]" || host == "::1") {
             return mutableListOf(Proxy.NO_PROXY)
         }
 
-        // B4-2/F14（§6.2「显式覆盖默认」）：每域强制模式**真正**作用到客户端代理。
-        // 显式 > 默认 —— 每域 ForceProxy/ForceDirect 优先于 Rules 的"第三方恒直连"。
-        // ForceGate：请求已被改写到回环网关（网关是出口），这里恒直连，代理不参与。
-        when (perDomainForceFor(host)) {
-            ForceMode.ForceDirect, ForceMode.ForceGate -> return mutableListOf(Proxy.NO_PROXY)
+        when (force) {
+            ForceMode.ForceDirect -> return mutableListOf(Proxy.NO_PROXY)
             ForceMode.ForceProxy -> Unit // 落到下面按配置类型给代理（无可用代理时调度器已表空，到不了这里）
             else -> {
                 // F5 规则分流：Rules 档只让受限域走代理（第三方恒直连）。
@@ -220,31 +190,22 @@ class HanimeProxySelector : ProxySelector() {
             }
         }
 
+        return configuredProxies(uri)
+    }
+
+    internal fun configuredProxies(uri: URI?): MutableList<Proxy> {
         val type = runCatching { SettingsRepository.proxyType }.getOrDefault(TYPE_SYSTEM)
-        // 设置在实例构造后被修改（全局默认实例常驻）：惰性重绑，
-        // 否则委托冻结在启动时的模式。
-        if (type != boundType) updateProxy()
-        if (type == TYPE_HTTP || type == TYPE_SOCKS) {
-            explicitProxy(type)?.let { return mutableListOf(it) }
+        when (type) {
+            TYPE_SYSTEM -> Unit
+            TYPE_HTTP, TYPE_SOCKS -> explicitProxy(type)?.let { return mutableListOf(it) }
+            else -> return mutableListOf(Proxy.NO_PROXY)
         }
 
         return runCatching {
-            delegation?.select(uri) ?: alternative.select(uri)
+            systemProxySelector().select(uri)
         }.getOrDefault(mutableListOf(Proxy.NO_PROXY))
     }
 
-    /**
-     * B4-2/F14：该 host 所属 [DomainClass] 的**每域强制模式**覆盖；无覆盖返回 null。
-     *
-     * 与 `SettingsRepository.perDomainForceMode` 同源，此处只做 host → [DomainClass] 的粗分类
-     * （代理选择器拿不到 [lovehan1me.data.network.egress.EgressPurpose]，见 [isRestrictedHost] 的说明）。
-     */
-    private fun perDomainForceFor(host: String?): ForceMode? {
-        val domain = domainClassForHost(host) ?: return null
-        return runCatching { SettingsRepository.perDomainForceMode[domain] }.getOrNull()
-    }
-
-    /** host → [DomainClass]（代理选择器口径：getchu 单列，其余受限域归 Hanime，未知归 ThirdParty）。 */
     private fun domainClassForHost(host: String?): DomainClass? {
         if (host.isNullOrBlank()) return null
         val h = host.lowercase()
@@ -292,9 +253,6 @@ class HanimeProxySelector : ProxySelector() {
     }
 
     override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) {
-        // 失败回执转交给实际提供代理的那一级（此前调 `select()` 又丢弃返回值，
-        // 等于没通知，黑名单/重试逻辑永远触发不了）。
-        runCatching { delegation?.connectFailed(uri, sa, ioe) }
-        runCatching { alternative.connectFailed(uri, sa, ioe) }
+        runCatching { systemProxySelector().connectFailed(uri, sa, ioe) }
     }
 }

@@ -3,20 +3,28 @@ package lovehan1me.data.network
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.request.get
+import io.ktor.client.request.post
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import lovehan1me.Res
+import lovehan1me.cloudflare_retry_rejected
 import lovehan1me.core.domain.exception.CloudflareBlockedException
+import lovehan1me.core.domain.exception.CloudflareRetryRejectedException
+import lovehan1me.core.domain.exception.IPBlockedException
 import lovehan1me.core.domain.model.AppSettings
 import lovehan1me.core.domain.model.SettingsStore
 import lovehan1me.core.domain.model.cfCookieFor
 import lovehan1me.core.domain.model.cfCookieKeyFor
+import lovehan1me.core.util.toNetworkErrorMessageRes
 import lovehan1me.data.NetworkRepo
 import lovehan1me.data.SettingsRepository
 import lovehan1me.data.datastore.DataStoreManager
@@ -365,6 +373,61 @@ class CfHeaderTriggerTest {
             assertFailsWith<IllegalStateException> {
                 with(NetworkRepo) { response.throwRequestException() }
             }
+        }
+    }
+
+    @Test
+    fun `验证后仍被挑战时原请求报错且不重复弹窗`() = runBlocking {
+        installStore()
+        val host = "cf-retry-rejected.test"
+        val client = HttpClient(MockEngine {
+            respond("", HttpStatusCode.Forbidden, headersOf("cf-mitigated", "challenge"))
+        })
+        client.use {
+            var attempts = 0
+            val failure = async {
+                assertFailsWith<CloudflareRetryRejectedException> {
+                    NetworkRepo.ioRequest(allowReplay = true, request = { client.get("https://$host/attempt-${++attempts}") })
+                }
+            }
+            val challenge = withTimeout(5_000) { CloudflareChallenges.requests.first { it.host == host } }
+            yield()
+            SettingsRepository.setCloudFlareCookie(host, "cf_clearance=fixture")
+            val rejected = withTimeout(5_000) { failure.await() }
+            assertEquals(Res.string.cloudflare_retry_rejected, rejected.toNetworkErrorMessageRes())
+            assertEquals(2, attempts)
+            assertEquals("https://$host/attempt-1", challenge.url)
+            assertEquals(challenge, CloudflareChallenges.requests.replayCache.last())
+            assertNull(SettingsRepository.cfCookieFor(host))
+        }
+    }
+
+    @Test
+    fun `写请求触发验证但不自动重发`() = runBlocking {
+        installStore()
+        val host = "cf-write.test"
+        var attempts = 0
+        HttpClient(MockEngine {
+            attempts++
+            respond("", HttpStatusCode.Forbidden, headersOf("cf-mitigated", "challenge"))
+        }).use { client ->
+            assertFailsWith<CloudflareBlockedException> {
+                withTimeout(15_000) { NetworkRepo.ioRequest(request = { client.post("https://$host/write") }) }
+            }
+            assertEquals(1, attempts)
+            assertEquals(host, CloudflareChallenges.requests.replayCache.last().host)
+        }
+    }
+
+    @Test
+    fun `站点直接封锁时立即结束请求`() = runBlocking {
+        installStore()
+        val host = "cf-hard-block.test"
+        HttpClient(MockEngine { respond("You have been blocked", HttpStatusCode.Forbidden) }).use { client ->
+            assertFailsWith<IPBlockedException> {
+                withTimeout(2_000) { NetworkRepo.ioRequest(allowReplay = true, request = { client.get("https://$host/") }) }
+            }
+            assertFalse(CloudflareChallenges.requests.replayCache.any { it.host == host })
         }
     }
 }

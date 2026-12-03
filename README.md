@@ -1,10 +1,6 @@
-<div align="center">
-
 # LoveHan1me
 
 **跨平台第三方客户端 · 一套代码，五端运行**
-
-</div>
 
 🔞 **R18 警告：未满 18 岁禁止下载和使用。**
 
@@ -14,11 +10,6 @@ LoveHan1me 是一个使用 Kotlin Multiplatform 从零重写的跨平台客户�
 
 > [!IMPORTANT]
 > 本应用与上游站点无任何关联，且自身**不存放、不托管、不分发任何内容**。全部数据实时来自第三方站点的公开页面。详见 [FAQ · 资源来源是什么？](#资源来源是什么)。
-
-## 📱 应用截图
-
-> [!NOTE]
-> 截图待补充。计划放在 `image/screenshots/`，按「首页 / 播放页 / 播放设置」的表格排布，手机端宽度 240、桌面端宽度 480。
 
 ## ✨ 主要功能
 
@@ -40,7 +31,7 @@ LoveHan1me 是一个使用 Kotlin Multiplatform 从零重写的跨平台客户�
 
 ### 网络与反封锁
 
-- 内建 ECH 网关隐藏 SNI（桌面端使用 Rust，Android 和 iOS 使用 Go）；DoH、HTTP / SOCKS 代理、自定义镜像站与 hosts
+- Android 和桌面的站点请求可用 OkHttp + Conscrypt 尝试 ECH 直连，支持 DoH、代理和自定义 Hosts。iOS 使用系统 HTTPS、DNS 与应用代理。三端均可配置镜像。
 - Cloudflare 人机验证处理。桌面使用 Rust/Wry 独立验证窗口
 
 ### 界面与个性化
@@ -64,9 +55,9 @@ LoveHan1me 是一个使用 Kotlin Multiplatform 从零重写的跨平台客户�
 cd iosApp && xcodegen generate && open iosApp.xcodeproj     # iOS
 ```
 
-Android 需要 JDK 21 与 Android SDK Platform 37，iOS 需要 macOS 和 Xcode。日常开发用 `:app:assembleDebug` 和 `:desktopApp:run`。
+Android 需要 JDK 21 和 Android SDK Platform 37。iOS 需要 macOS 和 Xcode，见 [iOS 构建说明](iosApp/README.md)。日常开发用 `:app:assembleDebug` 和 `:desktopApp:run`。
 
-桌面运行与打包会用 Cargo 构建同平台的 Rust ECH 网关和 Wry 验证助手。可用 `-PdesktopCargo=/path/to/cargo` 指定 Cargo，原有的 `-PsiteVerificationCargo` 仍可用。macOS 使用 WKWebView，Windows 需要 WebView2，Linux 构建需要 GTK 3 与 WebKitGTK 4.1 开发包。桌面遇到 Cloudflare 挑战时，用户可在独立窗口完成站点验证并继续浏览。验证会话随窗口关闭而结束。
+桌面运行与打包会用 Cargo 构建当前平台的 Wry 验证助手。可用 `-PdesktopCargo=/path/to/cargo` 指定 Cargo，原有的 `-PsiteVerificationCargo` 仍可用。macOS 使用 WKWebView，Windows 需要 WebView2，Linux 构建需要 GTK 3 与 WebKitGTK 4.1 开发包。桌面遇到 Cloudflare 挑战时，用户在独立窗口完成站点验证，应用收到凭据后，符合重试条件的读取请求会继续。
 
 ## 🧰 技术总览
 
@@ -75,7 +66,7 @@ Android 需要 JDK 21 与 Android SDK Platform 37，iOS 需要 macOS 和 Xcode�
 - [Kotlin 多平台](https://kotlinlang.org/docs/multiplatform.html)架构，使用 [Compose Multiplatform](https://www.jetbrains.com/compose-multiplatform/) 构建全部 UI；
 - 播放层基于 [mediamp](https://github.com/open-ani/mediamp)，分平台适配 Media3 / mpv / AVKit，支持 Anime4K 超分；
 - 自研弹幕引擎，轨道分配、重叠规避与帧平滑渲染三端一致；
-- 网络层为模块化出站策略：内建 ECH 网关、DoH、多级代理与 Cloudflare 挑战处理，按可用性自动降级；
+- Android 播放器复用应用的 OkHttp 网络链。桌面 mpv 和 iOS AVPlayer 直接使用原始媒体地址，桌面 mpv 支持配置 HTTP 代理。
 - Room KMP 持久化 + DataStore 偏好存储，支持整机备份导入导出；
 - 视频模块按契约、引擎、UI 和渲染面分层。
 - 首页、发现搜索和 Getchu 预览采用 Clean Architecture + UDF + MVVM。界面收集 ViewModel 的状态，通过 Action 发起操作。应用层负责装配，领域层定义用例和数据源能力，站点适配器负责请求、缓存和解析。
@@ -127,13 +118,10 @@ Android 需要 JDK 21 与 Android SDK Platform 37，iOS 需要 macOS 和 Xcode�
 
 - 提交前请确认可以通过 `:app:compileDebugKotlin`，并跑一遍 `:shared:desktopTest`
 - 改动 `:video:*` 分层相关代码时，请确认 `ModuleLayeringTest` 仍然通过
+- 使用站点快照进行解析回归时，将快照存到仓库外，通过 `HAN1ME_PARSER_FIXTURES_DIR` 指定目录。手动运行 `SitePageCaptureLiveTest` 时，用 `HAN1ME_CAPTURE_SITE_PAGES_DIR` 指定输出目录。
 - 代码风格遵循根目录 [`.editorconfig`](.editorconfig)：4 空格缩进、行宽 120、LF、UTF-8
 - 提交信息建议使用 `feat|perf|fix|chore|test|docs(scope): 标题 —— 要点`
 
 ---
 
-<div align="center">
-
 **本项目为爱好者作品，与上游站点无任何关联。请不要在任何公开平台宣传本软件。**
-
-</div>

@@ -3,7 +3,7 @@ package lovehan1me.data.network
 import lovehan1me.core.domain.model.AppSettings
 import lovehan1me.core.domain.model.SettingsStore
 import lovehan1me.data.SettingsRepository
-import lovehan1me.data.network.interceptor.EchGateInterceptor
+import lovehan1me.data.network.interceptor.DirectEchInterceptor
 import lovehan1me.data.network.interceptor.RetryInterceptor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +52,7 @@ class CdnFetchClientTest {
         )
         assertEquals(
             1,
-            client.interceptors.count { it is EchGateInterceptor },
+            client.interceptors.count { it is DirectEchInterceptor },
             "缺 ECH 网关改写（或有重复）—— 开着网关时封面/图片走裸直连，视频却正常，最难排查的一类分叉",
         )
     }
@@ -90,7 +90,7 @@ class CdnFetchClientTest {
         val interceptors = client(extra = listOf(marker)).interceptors
         // getchu 的域名特化头靠这个位置关系生效：先改写 URL，再按原 host 补头。
         assertTrue(
-            interceptors.indexOfFirst { it is EchGateInterceptor } < interceptors.indexOf(marker),
+            interceptors.indexOfFirst { it is DirectEchInterceptor } < interceptors.indexOf(marker),
             "额外拦截器跑到网关改写前面了，域名特化头会贴到改写后的 127.0.0.1 上",
         )
     }

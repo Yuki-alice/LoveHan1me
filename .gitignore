@@ -1,67 +1,34 @@
-# Build
+# Build output and machine-specific configuration
 .gradle/
-build/
-**/build/
-out/
-**/out/
-
-# IDE
-.idea/
-*.iml
-.vscode/
-.DS_Store
-
-# Kotlin
-*.kotlin_metadata
-# Kotlin 编译器本地会话/错误日志（机器相关，不入库）
-.kotlin/
-
-# Local work files
-.workbuddy/
-*.local
-
-# 图像生成产物（ImageGen 等工具的本机输出，含未筛选的中间稿与 cleaned/ 派生图）。
-# 不是交付物，重跑即可再生，入库只会让仓库长胖。
-generated-images/
-
-# DSH 本地 skill 根（.dsh/skills 下是指向本机 ~/.workbuddy/skills 的 junction，
-# 绝对路径机器相关，绝不能进仓库）
-.dsh/
-.agents/
-# Qoder 本地 skill 副本（.qoder/skills 系本机 ~/.claude/skills 拷贝，机器相关，不入库）
-.qoder/
-# Trae 工具目录（本机会话/插件数据，机器相关，不入库）
-.trae/
-
-# Reference projects (external repos for study, 214M)
-reference/
-
-# clipstream/ —— animeko 参考提取（"影子树"）。保留原相对路径与原包名 me.him188.ani.*，
-# 依赖外部 mediamp/Koin/Compose，**不是可编译工程**，仅作研读，故与 reference/ 同等对待。
-# 由 clipstream/extract.sh 生成、可重跑，重复入库没有意义。
-clipstream/
-
-# Caches
-.cxx/
-local.properties
-# Gradle 用户目录（因沙箱限制工作区外不可写，故置于工作区内，约 6G）
 .gradle-home/
+.kotlin/
+.cxx/
+build/
+out/
+target/
+DerivedData/
+local.properties
+/app/ha1_github_token.txt
+/app/keystore/ha1_keystore_password.txt
 
-# Logs
+# IDE and operating system
+.idea/
+.vscode/
+*.iml
+.DS_Store
+xcuserdata/
+*.xcuserstate
+
+# Local references, tools and generated assets
+/.agents/
+/.dsh/
+/.qoder/
+/.trae/
+/.workbuddy/
+/clipstream/
+/downloads/
+/generated-images/
+/reference/
+/tools/
+*.local
 *.log
-
-# echgate（本地 ECH 网关，Go）——只入库源码。
-# 构建产物由 `go build` 生成后拷进 desktopApp/src/main/resources/ 作为应用资源，
-# 那一份才随仓库走；这份是本地的中间产物，重复提交没意义。
-echgate/echgate.exe
-# echgate 运行时缓存（IP/ECH 探测与 CNAME 映射缓存，可再生成，不入库）
-echgate/.cache/
-
-# Python 字节码（验收脚本的 py_compile 产物）
-__pycache__/
-*.pyc
-
-# tools/：脚本为一次性验收产物（机器相关），2026-10-07 取消入库跟踪。
-# docs/ 自 2026-10-10 起恢复入库（内容已与实际对齐）。
-tools/
-downloads/

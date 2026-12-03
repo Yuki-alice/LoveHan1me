@@ -186,6 +186,7 @@ private fun platformScreens(activity: MainActivityHost): PlatformScreens = Platf
         CloudflareRouteScreen(
             host = route.host,
             url = route.url,
+            egress = route.egress,
             onBack = onBack,
         )
     },

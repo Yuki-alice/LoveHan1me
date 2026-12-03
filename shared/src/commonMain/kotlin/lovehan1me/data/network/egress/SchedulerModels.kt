@@ -1,7 +1,5 @@
 package lovehan1me.data.network.egress
 
-import lovehan1me.data.network.EchGatePolicy
-
 /**
  * 调度器的共享模型（路由 / 用途 / 强制模式 / 记账口径 / 预算）。
  *
@@ -69,49 +67,4 @@ enum class AttemptOutcome {
     TransportError,
     GatewayErrorPage,
     Blocked,
-}
-
-/**
- * 调度排好的一步：路由 + 本步预算 + 网关改写（仅 Gate 步携带）。
- *
- * [budgetMs] 是该步网络 IO 的总时间盒（Phase 2/3 由执行器强制执行）；
- * [EgressBudgets.UNLIMITED] = 流式不掐（播放/下载的 read）。
- */
-data class RouteAttempt(
-    val route: RouteId,
-    val budgetMs: Long,
-    val rewrite: EchGatePolicy.Rewrite? = null,
-)
-
-/** 一次调度的产出。attempts 为空 = 无可用出口，执行器抛 [NoRouteException]，不转圈。 */
-data class ScheduledPlan(
-    val attempts: List<RouteAttempt>,
-    val skipped: GateSkipReason?,
-    val domain: DomainClass,
-) {
-    val isEmpty: Boolean get() = attempts.isEmpty()
-}
-
-/**
- * 按用途的预算表（初值，Phase 2 实测调；执行器侧落地前只做断言对象）。
- *
- * ⚠️ **只有 purpose 一维**。原签名带 `route` 参数，但它从未被读过——
- * 预算表在文档里被写成"purpose × route 二维"，实现却是一维，多出来的那个参数
- * 会让读代码的人以为"不同路由有不同预算"。直到真的有路由维度的预算，
- * 不要把它加回来（见 `docs/plan/后期攻坚-网络与全端-审阅与规划.md` 的 F6）。
- */
-object EgressBudgets {
-    /** 流式不掐：播放/下载的 read 无上界，靠 stall 检测而非超时。 */
-    const val UNLIMITED: Long = Long.MAX_VALUE
-
-    fun budgetFor(purpose: EgressPurpose): Long = when (purpose) {
-        // 浏览链沿用 hClient 的 call 级 60s。
-        EgressPurpose.Api -> 60_000L
-        // 图片沿用 connect 5s/15s 分档的上界收敛，补 read/call：30s 还没完就是死了。
-        EgressPurpose.Image -> 30_000L
-        // 流式：连接阶段由各引擎自己的超时管，调度预算不掐 read。
-        EgressPurpose.Video, EgressPurpose.Download -> UNLIMITED
-        // 探测沿用 CdnIpProbe 单 IP 量级，整步 10s 上界。
-        EgressPurpose.Probe -> 10_000L
-    }
 }

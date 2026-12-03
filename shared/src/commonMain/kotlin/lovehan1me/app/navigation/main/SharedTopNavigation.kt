@@ -350,7 +350,7 @@ fun SharedTopNavigation(
             // 让它照常报错而不是等满超时。通过的那一路已经先叫醒过它们，这里补的是
             // "用户按返回键走了"的那一路（Android / iOS 是整页；桌面另有窗口自己的关闭事件）。
             DisposableEffect(route.host) {
-                onDispose { CloudflareChallenges.abandoned(route.host) }
+                onDispose { CloudflareChallenges.abandoned(route.host, route.egress) }
             }
             val injected = platformScreens.cloudflare
             if (injected != null) {

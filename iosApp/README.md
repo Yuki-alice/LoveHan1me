@@ -12,11 +12,11 @@ brew install xcodegen
 cd iosApp && xcodegen generate
 
 # 3. 打开并运行
-open iosApp.xcodeproj   # 选中 iosApp target，跑模拟器
+open iosApp.xcodeproj
 ```
 
-首次构建会先执行 Gradle 任务 `:shared:embedAndSignAppleFrameworkForXcode`
-编译出 `ComposeApp.framework`（需要在 macOS + Xcode 环境，已满足）。
+在 macOS 上构建 `iosApp` scheme 时，Xcode 会通过 Gradle 任务
+`:shared:embedAndSignAppleFrameworkForXcode` 编译出 `ComposeApp.framework`。
 
 ## 结构
 
@@ -39,5 +39,4 @@ iOSApp.swift → ContentView.swift → MainViewControllerKt.MainViewController()
 - 共享框架名固定为 **ComposeApp**（见 `shared/build.gradle.kts` 中 `baseName = "ComposeApp"`）。
 - 真机（iosArm64）与模拟器（iosSimulatorArm64）各自产出一份框架，Gradle 会按目标落盘。
 - 若改了共享模块名或 baseName，需要同步更新 `project.yml` 中的 `OTHER_LDFLAGS` 与脚本任务名。
-- iOS 端注意：自定义 DNS / DoH、WorkManager 下载、Glance 小组件、Biometric 在 iOS 无对应实现，
-  需按规划文档 P8 做降级或替代。
+- iOS 使用系统 HTTPS 和 DNS。应用内代理由 Darwin HTTP 客户端使用，视频播放走系统播放器。

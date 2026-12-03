@@ -13,13 +13,12 @@ import lovehan1me.data.database.entity.download.DownloadGroupEntity
 import lovehan1me.data.database.entity.download.HanimeDownloadEntity
 import lovehan1me.core.domain.model.HanimeVideo
 import lovehan1me.core.domain.state.DownloadState
-import io.ktor.client.HttpClient
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.request.url
 import io.ktor.client.statement.bodyAsChannel
+import lovehan1me.data.network.IosProxyClient
 import lovehan1me.data.network.createIosTransport
-import lovehan1me.data.network.egress.EgressPurpose
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readAvailable
@@ -64,7 +63,7 @@ import kotlin.time.Clock
  *
  * 1:1 移植 [DesktopDownloadWorkController]（队列结构/分组播种/Range 续传/进度落库语义相同），
  * 平台差异仅三处：
- * - 网络栈：OkHttp → Ktor Darwin（`Range: bytes=n-` 语义相同；Cookie 经 BridgeCookiesStorage，
+ * - 网络栈：OkHttp → Ktor Darwin（`Range: bytes=n-` 语义相同；Cookie 经 IosCookieBridge，
  *   与 iOS 主网络栈一致，站点防盗链/Referer 头照抄桌面）；
  * - 文件 IO：java.io.RandomAccessFile → posix fopen/fseek/ftruncate/fwrite
  *  （"r+b"+seek+截断 = 桌面 "rwd"+seek+setLength 的等价断点续传）；
@@ -460,60 +459,62 @@ object IosDownloadWorkController : DownloadWorkController {
         val throttle = DownloadThrottle(SettingsRepository.downloadSpeedLimitBytes)
 
         try {
-            httpClient.prepareGet {
-                url(entity.videoUrl)
-                header("User-Agent", USER_AGENT)
-                header("Referer", SettingsRepository.baseUrl)
-                if (downloaded > 0) header("Range", "bytes=$downloaded-")
-            }.execute { response ->
-                val code = response.status.value
-                check(response.status.isSuccess() || code == 206) { "HTTP $code" }
-                val isPartial = code == 206
-                val contentLength = response.contentLength()
-                // 服务器不支持 Range（返回 200 全量）时必须从头重写，否则文件前段重复损坏
-                if (!isPartial && downloaded > 0) {
-                    LogUtil.d(TAG, "server ignored Range, restart from 0")
-                    downloaded = 0
-                }
-                if (contentLength != null && contentLength > 0) {
-                    val total = downloaded + contentLength
-                    if (entity.length != total) {
-                        dao.update(entity.copy(length = total, state = DownloadState.Downloading))
+            httpClient.withClient { client ->
+                client.prepareGet {
+                    url(entity.videoUrl)
+                    header("User-Agent", USER_AGENT)
+                    header("Referer", SettingsRepository.baseUrl)
+                    if (downloaded > 0) header("Range", "bytes=$downloaded-")
+                }.execute { response ->
+                    val code = response.status.value
+                    check(response.status.isSuccess() || code == 206) { "HTTP $code" }
+                    val isPartial = code == 206
+                    val contentLength = response.contentLength()
+                    // 服务器不支持 Range（返回 200 全量）时必须从头重写，否则文件前段重复损坏
+                    if (!isPartial && downloaded > 0) {
+                        LogUtil.d(TAG, "server ignored Range, restart from 0")
+                        downloaded = 0
                     }
-                }
+                    if (contentLength != null && contentLength > 0) {
+                        val total = downloaded + contentLength
+                        if (entity.length != total) {
+                            dao.update(entity.copy(length = total, state = DownloadState.Downloading))
+                        }
+                    }
 
-                // 等价 RandomAccessFile("rwd")+seek+setLength：续传位 seek 并截断旧尾
-                val fp = if (downloaded > 0) {
-                    fopen(filePath, "r+b")?.also {
-                        fseek(it, downloaded, SEEK_SET)
-                        ftruncate(fileno(it), downloaded)
-                    }
-                } else {
-                    null
-                } ?: fopen(filePath, "wb")?.also { downloaded = 0 }
-                ?: throw IllegalStateException("cannot open file: $filePath")
-                try {
-                    val channel = response.bodyAsChannel()
-                    val buffer = ByteArray(64 * 1024)
-                    var lastFlush = 0L
-                    while (currentCoroutineContext().isActive) {
-                        val n = channel.readAvailable(buffer, 0, buffer.size)
-                        if (n == -1) break
-                        buffer.usePinned { pinned ->
-                            fwrite(pinned.addressOf(0), 1UL, n.toULong(), fp)
+                    // 等价 RandomAccessFile("rwd")+seek+setLength：续传位 seek 并截断旧尾
+                    val fp = if (downloaded > 0) {
+                        fopen(filePath, "r+b")?.also {
+                            fseek(it, downloaded, SEEK_SET)
+                            ftruncate(fileno(it), downloaded)
                         }
-                        downloaded += n
-                        throttle.await(n)
-                        val now = Clock.System.now().toEpochMilliseconds()
-                        if (now - lastFlush >= 1_000) {
-                            lastFlush = now
-                            fflush(fp)
-                            dao.updateDownloadedLength(entity.videoKey, entity.quality, downloaded)
+                    } else {
+                        null
+                    } ?: fopen(filePath, "wb")?.also { downloaded = 0 }
+                    ?: throw IllegalStateException("cannot open file: $filePath")
+                    try {
+                        val channel = response.bodyAsChannel()
+                        val buffer = ByteArray(64 * 1024)
+                        var lastFlush = 0L
+                        while (currentCoroutineContext().isActive) {
+                            val n = channel.readAvailable(buffer, 0, buffer.size)
+                            if (n == -1) break
+                            buffer.usePinned { pinned ->
+                                fwrite(pinned.addressOf(0), 1UL, n.toULong(), fp)
+                            }
+                            downloaded += n
+                            throttle.await(n)
+                            val now = Clock.System.now().toEpochMilliseconds()
+                            if (now - lastFlush >= 1_000) {
+                                lastFlush = now
+                                fflush(fp)
+                                dao.updateDownloadedLength(entity.videoKey, entity.quality, downloaded)
+                            }
                         }
+                        fflush(fp)
+                    } finally {
+                        fclose(fp)
                     }
-                    fflush(fp)
-                } finally {
-                    fclose(fp)
                 }
             }
 
@@ -561,14 +562,15 @@ object IosDownloadWorkController : DownloadWorkController {
      * 只覆盖建连/响应头阶段；body 中途断流落在调用方循环里，
      * 按已落盘字节标失败、用户手动重试走 Range 续传（重试整个请求反而会重下）。
      */
-    private val httpClient: HttpClient by lazy {
+    private val httpClient = IosProxyClient { proxy ->
         // 网络优化 1.1：装配细节（ECH/Cookie/重试/会话钩子）收进 createIosTransport，
         // 此处只保留下载链的档位取值。超时语义不变（对齐桌面 OkHttp connect 15s / 读空闲 30s）。
         createIosTransport(
-            purpose = EgressPurpose.Download,
+
             connectTimeoutMillis = 15_000,
             socketTimeoutMillis = 30_000,
             retry = true,
+            proxyDictionary = proxy,
         )
     }
 }

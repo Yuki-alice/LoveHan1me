@@ -5,6 +5,7 @@ import lovehan1me.core.constant.EMPTY_STRING
 import lovehan1me.data.SettingsRepository
 import lovehan1me.data.SettingsRepository.isAlreadyLogin
 import lovehan1me.core.domain.exception.CloudflareBlockedException
+import lovehan1me.core.domain.exception.CloudflareRetryRejectedException
 import lovehan1me.core.domain.exception.HanimeNotFoundException
 import lovehan1me.core.domain.exception.IPBlockedException
 import lovehan1me.core.domain.exception.ParseException
@@ -15,6 +16,8 @@ import lovehan1me.core.domain.model.OnlineWatchHistorySort
 import lovehan1me.core.domain.model.VideoCommentArgs
 import lovehan1me.core.domain.model.VideoComments
 import lovehan1me.data.network.CloudflareChallenges
+import lovehan1me.data.network.CF_EGRESS_HEADER
+import lovehan1me.data.network.CloudflareReplayEgress
 import lovehan1me.feature.video.PlayerTrace
 import lovehan1me.data.network.HanimeNetwork
 import lovehan1me.core.domain.state.PageLoadingState
@@ -24,6 +27,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -33,6 +37,7 @@ import lovehan1me.Res
 import lovehan1me.account_or_password_wrong
 import lovehan1me.cloudflare_ip_block_warning
 import lovehan1me.cloudflare_network_mismatch
+import lovehan1me.cloudflare_retry_rejected
 import lovehan1me.login_requires_cf_verification
 import lovehan1me.not_logged_in_currently
 import lovehan1me.parse_error_msg
@@ -84,6 +89,7 @@ object NetworkRepo {
     ) = flow {
         var endpoint = VideoSiteRequest(site)
         emitAll(websiteIOFlow(
+            allowReplay = true,
             site = site,
             request = {
                 endpoint = VideoSiteRequest(site)
@@ -131,12 +137,14 @@ object NetworkRepo {
     )
 
     fun getHanimePreview(date: String) = websiteIOFlow(
+        allowReplay = true,
         request = { HanimeNetwork.hanimeService.getHanimePreview(date) },
         action = Parser::hanimePreview
     )
 
     //获取订阅或者可以说是关注列表及它们的更新
     fun getMySubscriptions(page: Int) = websiteIOFlow(
+        allowReplay = true,
         request = { HanimeNetwork.hanimeService.getMySubscriptions(page) },
         action = Parser::getMySubscriptions
     )
@@ -144,6 +152,7 @@ object NetworkRepo {
     //<editor-fold desc="G2-1b-2 作者与系列清单">
 
     fun getArtistPage(userId: String) = websiteIOFlow(
+        allowReplay = true,
         request = { HanimeNetwork.hanimeService.getArtistPage(userId) },
         action = { body -> with(Parser) { authorPage(userId, body) } }
     )
@@ -159,6 +168,7 @@ object NetworkRepo {
     )
 
     fun getSitePlaylist(listId: String, sort: String?) = websiteIOFlow(
+        allowReplay = true,
         request = { HanimeNetwork.hanimeService.getSitePlaylist(listId, sort) },
         action = { body -> with(Parser) { sitePlaylistPage(listId, body) } }
     )
@@ -203,6 +213,7 @@ object NetworkRepo {
     )
 
     fun getUserAccountPage(userId: String) = websiteIOFlow(
+        allowReplay = true,
         request = { HanimeNetwork.myListService.getUserAccountPage(userId) },
         action = Parser::userAccountPage,
     )
@@ -349,6 +360,7 @@ object NetworkRepo {
     }
 
     fun getPlaylists(page: Int, userId: String ) = websiteIOFlow(
+        allowReplay = true,
         request = { HanimeNetwork.myListService.getPlaylists(userId, page) },
         action = Parser::playlists
     )
@@ -460,11 +472,13 @@ object NetworkRepo {
     //<editor-fold desc="Comment">
 
     fun getComments(type: String, code: String) = websiteIOFlow(
+        allowReplay = true,
         request = { HanimeNetwork.commentService.getComments(type, code) },
         action = Parser::comments
     )
 
     fun getCommentReply(commentId: String) = websiteIOFlow(
+        allowReplay = true,
         request = { HanimeNetwork.commentService.getCommentReply(commentId) },
         action = Parser::commentReply
     )
@@ -646,16 +660,19 @@ object NetworkRepo {
     /**
      * 站点请求 + 状态判定 + **失败恢复**。
      *
-     * 三种恢复路径：
+     * 读取请求可显式允许重放。写请求默认只执行一次，CF 挑战仍可触发验证。
+     *
      * ① 传输层失败（超时 / 连接重置 / `NoRouteException`）→ 自动换镜像后**同链重试一次**
      *    （B3-4/F11，见 [retryOnAnotherMirror]）；
      * ② CF 挑战 → 等验证通过后续跑一次；
      * ③ 其余非成功状态码 → 语义与 [HttpResponse.throwRequestException] 完全一致，原样抛出。
      */
-    private suspend fun ioRequest(
+    internal suspend fun ioRequest(
         request: suspend () -> HttpResponse,
         permittedSuccessCode: IntArray? = null,
         site: SiteId? = null,
+        allowReplay: Boolean = false,
+        switchMirror: suspend (SiteId?) -> AutoMirrorSwitch.Result = ::switchMirrorAfterFailure,
     ): HttpResponse {
         val first = try {
             request()
@@ -668,17 +685,22 @@ object NetworkRepo {
         } catch (transport: Exception) {
             // 传输层失败说明"当前镜像可能不可达"（不是内容问题）——这正是换镜像能救的场景。
             // 只在真的切了域时才重试（切与不切由 AutoMirrorSwitch 内部判定：当前域可达则不切）。
-            return retryOnAnotherMirror(transport, request, permittedSuccessCode, site)
+            if (!allowReplay) throw transport
+            return retryOnAnotherMirror(transport, request, permittedSuccessCode, site, switchMirror)
         }
         if (first.isSuccessfulSiteResponse(permittedSuccessCode)) return first
+        val egress = first.headers[CF_EGRESS_HEADER]
+        var verified = false
         try {
-            first.throwRequestException()
+            first.throwRequestException(onChallenge = { url ->
+                if (allowReplay) verified = CloudflareChallenges.requestAndAwait(url, egress, CF_RETRY_WAIT_MS)
+                else CloudflareChallenges.request(url, egress)
+            })
         } catch (blocked: CloudflareBlockedException) {
-            val host = CloudflareChallenges.hostOf(first.call.request.url.toString())
-            if (!CloudflareChallenges.awaitPassed(host, CF_RETRY_WAIT_MS)) throw blocked
-            val retried = request()
+            if (!verified || blocked is IPBlockedException) throw blocked
+            val retried = if (egress == null) request() else withContext(CloudflareReplayEgress(egress)) { request() }
             if (!retried.isSuccessfulSiteResponse(permittedSuccessCode)) {
-                retried.throwRequestException()
+                retried.throwRequestException(requestVerification = false)
             }
             return retried
         }
@@ -696,14 +718,10 @@ object NetworkRepo {
         request: suspend () -> HttpResponse,
         permittedSuccessCode: IntArray?,
         site: SiteId?,
+        switchMirror: suspend (SiteId?) -> AutoMirrorSwitch.Result,
     ): HttpResponse {
-        // 冷却：并发失败不应同时触发多轮探测；未到冷却窗口就直接抛原始失败。
-        if (!reserveMirrorRetry()) throw original
-
         val outcome = try {
-            // notifyUi = false：本链自己会重试并拿到新域内容，不再发整页刷新信号与它抢
-            //（否则 getHomePage 会 cancel 在途任务）。
-            AutoMirrorSwitch.run(notifyUi = false, expectedSite = site)
+            switchMirror(site)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (e: Exception) {
@@ -724,6 +742,12 @@ object NetworkRepo {
             retried.throwRequestException()
         }
         return retried
+    }
+
+    private suspend fun switchMirrorAfterFailure(site: SiteId?): AutoMirrorSwitch.Result {
+        if (!reserveMirrorRetry()) return AutoMirrorSwitch.Result.Kept
+        // 由发起请求的调用链负责重试，避免整页刷新取消在途请求。
+        return AutoMirrorSwitch.run(notifyUi = false, expectedSite = site)
     }
 
     /** 冷却预留：原子地"检查 + 落时间"，避免并发失败同时触发多轮探测。 */
@@ -764,9 +788,10 @@ object NetworkRepo {
         onBody: (suspend (String) -> Unit)?,
         action: suspend (String) -> S,
         site: SiteId?,
+        allowReplay: Boolean,
         errorOf: (Throwable) -> S,
     ): Flow<S> = flow {
-        val requestResult = ioRequest(request, permittedSuccessCode, site)
+        val requestResult = ioRequest(request, permittedSuccessCode, site, allowReplay)
         val text = requestResult.bodyAsText()
         onBody?.invoke(text)
         emit(action.invoke(text))
@@ -787,10 +812,11 @@ object NetworkRepo {
         // 默认 null，其余调用点零影响。
         onBody: (suspend (String) -> Unit)? = null,
         site: SiteId? = null,
+        allowReplay: Boolean = false,
         // P4：action 改 suspend（Parser.homePageVer2 用 composeResources getString 需要）
         action: suspend (String) -> WebsiteState<T>,
     ): Flow<WebsiteState<T>> = stateIOFlow(
-        request, permittedSuccessCode, onBody, action, site,
+        request, permittedSuccessCode, onBody, action, site, allowReplay,
     ) { WebsiteState.Error(it) }
 
     /**
@@ -804,7 +830,7 @@ object NetworkRepo {
         site: SiteId? = null,
         action: (String) -> PageLoadingState<T>,
     ): Flow<PageLoadingState<T>> = stateIOFlow(
-        request, permittedSuccessCode = null, onBody = onBody, action = action, site = site,
+        request, permittedSuccessCode = null, onBody = onBody, action = action, site = site, allowReplay = true,
     ) { PageLoadingState.Error(it) }
 
     /**
@@ -819,7 +845,7 @@ object NetworkRepo {
         // 出口归因的窗口起点：与 EgressEvent.atMs 同源（都是 currentEpochMillis），
         // 取一次即可，不需要自己做时间换算。
         val netStartedAt = currentEpochMillis()
-        val requestResult = ioRequest(request, site = site)
+        val requestResult = ioRequest(request, site = site, allowReplay = true)
         PlayerTrace.mark("video-request-end")
         // "什么时候到"（mark）+ "走的哪条路"（egress）合起来才拆得开起播耗时。
         PlayerTrace.egress("video-request", netStartedAt)
@@ -849,7 +875,7 @@ object NetworkRepo {
         fun fireVerificationWindow() {
             // 与 throwRequestException 同语义：通知 App() 压栈验证页。
             runCatching {
-                CloudflareChallenges.request(response.call.request.url.toString())
+                CloudflareChallenges.request(response.call.request.url.toString(), response.headers[CF_EGRESS_HEADER])
             }
         }
         when {
@@ -868,33 +894,27 @@ object NetworkRepo {
         }
     }
 
-    internal suspend fun HttpResponse.throwRequestException(): Nothing {        // suspend 后可直接读 body（仍在 flowOn(IO) 上执行）
+    internal suspend fun HttpResponse.throwRequestException(
+        requestVerification: Boolean = true,
+        onChallenge: (suspend (String) -> Unit)? = null,
+    ): Nothing {
         val body = runCatching { bodyAsText() }.getOrNull()
         when (val code = status.value) {
-            403 -> {
-                // CF 触发单点：header 路径（原 Android 拦截器认 `cf-mitigated: challenge`）
-                // 与 body 标记路径在此会合，同一总线、同一等待、同一续跑。顺序在 body 之前：
-                // 边缘直接拒时 body 可能为空，原先会掉进下面的"空 body 抛错"分支。
-                if (headers["cf-mitigated"] == "challenge") fireCfChallenge(call.request.url.toString(), code)
-                else if (!body.isNullOrBlank()) {
-                when {
-                    "you have been blocked" in body ->
-                        throw IPBlockedException(getString(Res.string.cloudflare_ip_block_warning))
+            403 -> when {
+                // Cloudflare can return a challenge header even when the body is unavailable.
+                headers["cf-mitigated"] == "challenge" ->
+                    fireCfChallenge(call.request.url.toString(), code, requestVerification, onChallenge)
 
-                    "Just a moment" in body -> {
-                        // 三端统一 CF 恢复触发（桌面 CDP 窗 / iOS WKWebView 槽位至此可达）。
-                        fireCfChallenge(call.request.url.toString(), code)
-                    }
+                body.isNullOrBlank() -> throw IllegalStateException("$code ${status.description}")
+                body.contains("you have been blocked", ignoreCase = true) ->
+                    throw IPBlockedException(getString(Res.string.cloudflare_ip_block_warning))
 
-                    else -> {
-                        // CF 边缘错误页（如 `error code: 1034`：该边缘 IP 不服务本站）也落到这里：
-                        // 17 字节纯文本、无挑战标记，与「影片不存在」成因完全不同。单独留痕，
-                        // 否则这类问题在日志里完全不可见（2026-10-11 javchu 切站失败即此形态）。
-                        LogUtil.e("HTTP", "edge error $code ${call.request.url} body=${body.take(64)}")
-                        throw HanimeNotFoundException(getString(Res.string.video_might_not_exist)) // 主要出現在影片界面，當你v數不大時會報403
-                    }
+                "Just a moment" in body ->
+                    fireCfChallenge(call.request.url.toString(), code, requestVerification, onChallenge)
+                else -> {
+                    LogUtil.e("HTTP", "edge error $code ${call.request.url} body=${body.take(64)}")
+                    throw HanimeNotFoundException(getString(Res.string.video_might_not_exist))
                 }
-            } else throw IllegalStateException("$code ${status.description}")
             }
 
             500 -> throw HanimeNotFoundException(getString(Res.string.video_might_not_exist)) // 主要出現在影片界面，當你v數很大時會報500
@@ -925,15 +945,21 @@ object NetworkRepo {
      * 留着它既会让下面的诊断日志谎报"有凭据"，也会让下一次请求继续裸奔。
      * 调用方（`ioRequest`）负责等待验证结局并续跑一次，本函数只触发、不等。
      */
-    private suspend fun fireCfChallenge(url: String, code: Int): Nothing {
-        runCatching {
-            SettingsRepository.clearCloudFlareCookie(CloudflareChallenges.hostOf(url))
+    private suspend fun HttpResponse.fireCfChallenge(
+        url: String,
+        code: Int,
+        requestVerification: Boolean,
+        onChallenge: (suspend (String) -> Unit)?,
+    ): Nothing {
+        val outcome = if (requestVerification) "challenge" else "retry rejected"
+        LogUtil.d("CF", "$outcome: ${cfFailureFingerprint(url, code)}")
+        runCatching { SettingsRepository.clearCloudFlareCookie(CloudflareChallenges.hostOf(url)) }
+            .onFailure { if (it is CancellationException) throw it }
+        if (requestVerification) {
+            if (onChallenge != null) onChallenge(url) else CloudflareChallenges.request(url, headers[CF_EGRESS_HEADER])
+            throw CloudflareBlockedException(getString(Res.string.cloudflare_network_mismatch))
         }
-        LogUtil.d("CF", "challenge: ${cfFailureFingerprint(url, code)}")
-        runCatching {
-            CloudflareChallenges.request(url)
-        }
-        throw CloudflareBlockedException(getString(Res.string.cloudflare_network_mismatch))
+        throw CloudflareRetryRejectedException(getString(Res.string.cloudflare_retry_rejected))
     }
 
     /**

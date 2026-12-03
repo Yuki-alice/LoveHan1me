@@ -1,6 +1,11 @@
 package lovehan1me.data.network
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -25,5 +30,21 @@ class CloudflareChallengesTest {
     @Test
     fun `空集合不算通过`() {
         assertFalse(CloudflareChallenges.hasClearance(emptySet()))
+    }
+
+    @Test
+    fun immediateVerificationResultIsObserved() = runTest {
+        val url = "https://immediate-verify.example/data"
+        val receiver = launch(start = CoroutineStart.UNDISPATCHED) {
+            val challenge = CloudflareChallenges.requests.first { it.url == url }
+            assertEquals("test-egress", challenge.egress)
+            assertTrue(challenge.claimForUi())
+            CloudflareChallenges.abandoned(challenge.host, "other-egress")
+            CloudflareChallenges.passed(challenge.host, challenge.egress)
+        }
+
+        assertTrue(CloudflareChallenges.requestAndAwait(url, "test-egress", 5_000))
+        receiver.join()
+        assertFalse(CloudflareChallenges.requests.replayCache.single { it.url == url }.claimForUi())
     }
 }

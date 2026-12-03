@@ -11,43 +11,12 @@ import lovehan1me.core.domain.model.SettingsStore
 import lovehan1me.core.domain.state.WebsiteState
 import lovehan1me.data.SettingsRepository
 import lovehan1me.site.SiteIdentity
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
-/**
- * 数据源切换回归：`Parser.homePageVer2` 的 **AV 分支**与 **14 行固定下标映射**。
- *
- * ---
- *
- * ### 为什么值得一条测试
- *
- * 这套解析逻辑有两处**静默失效**的历史：
- *
- * 1. `isAVSite` 原来写成 `SettingsRepository.baseUrl == HANIME_URL[3]`。开了自定义镜像后
- *    `baseUrl` 返回镜像地址，判定变 `false` —— javchu 首页会被按番剧站的**行下标**去取，
- *    不抛异常，只是各段内容错位 / 为空（见 [SiteIdentity] 的类 KDoc）；
- * 2. `homePageParse` 是**固定下标**映射（`getOrNull(0/1/2/…/13)`），而两站的行数不同：
- *    javchu 14 行、行 4 与行 9 是广告位。任何人动了 `Parser` 的取值下标、或上游改版
- *    增删一行，都只会表现为"某个板块空了"，不会报错。
- *
- * 本测试用真实抓取的 javchu 首页（`.workbuddy/_javchu_home.html`，见 [findJavchuHomeFixture]）
- * 把上面两件事都钉住：**每一段的非空**证明下标映射没错位，**AV / 番剧两条分支的
- * `newAnimeTrailer` 取行不同**证明 `isAVSite` 真的生效了。
- *
- * ### 跑法
- *
- * ```bash
- * ./gradlew :shared:desktopTest --tests '*JavchuHomePage*' --tests '*SiteIdentity*'
- * ```
- *
- * 夹具缺失时**跳过而不是失败**：`.workbuddy/` 在 `.gitignore` 里（本地抓包、313KB、
- * 不适合入库），换台机器 clone 下来本来就该没有 —— 与 `FormLoginLiveTest` /
- * `DesktopMpvPlaybackLiveTest` 的"环境不满足就打印跳过"同一约定。
- */
 private class InMemorySettingsStore : SettingsStore {
     private val state = MutableStateFlow(AppSettings())
     override val settings: StateFlow<AppSettings> = state
@@ -59,32 +28,6 @@ private class InMemorySettingsStore : SettingsStore {
 /** 装一份内存 store。`install` 可重复调用，同 JVM 里多个测试类各装各的不会互相干扰。 */
 private fun installTestStore() {
     SettingsRepository.install(InMemorySettingsStore())
-}
-
-/**
- * 自 `user.dir` 起向上逐级查找夹具 —— Gradle 的 test 工作目录默认是模块目录
- * （`shared/`），但 IDE 里可能被设成仓库根，写死相对层级会在其中一种下失效。
- */
-private fun findJavchuHomeFixture(): File? {
-    var dir: File? = File(System.getProperty("user.dir")).absoluteFile
-    while (dir != null) {
-        val candidate = File(dir, ".workbuddy/_javchu_home.html")
-        if (candidate.isFile) return candidate
-        dir = dir.parentFile
-    }
-    return null
-}
-
-private fun readFixtureOrNull(): String? {
-    val fixture = findJavchuHomeFixture()
-    if (fixture == null) {
-        println(
-            "[skip] 未找到 .workbuddy/_javchu_home.html（本地抓包，gitignore 不入库）—— " +
-                "跳过 javchu 首页解析回归。需要时重新抓一份 javchu 首页 HTML 存到该路径。"
-        )
-        return null
-    }
-    return fixture.readText()
 }
 
 /** 把当前域名切到 [domain]（内存 store，不碰 `~/.lovehan1me` 真实文件）。 */
@@ -142,7 +85,7 @@ class SiteIdentityTest {
  */
 class JavchuHomePageParseTest {
 
-    /** 两站共有的 13 个影片板块（夹具里的 14 行去掉 2 个广告位）。 */
+    /** javchu 首页的固定行映射，广告位由解析器跳过。 */
     private fun sectionsOf(page: HomePage): Map<String, List<HanimeInfo>> =
         mapOf(
             "latestRelease[0]" to page.latestRelease,
@@ -161,7 +104,7 @@ class JavchuHomePageParseTest {
 
     @Test
     fun `javchu 首页按 AV 分支解析_十四个下标全部落到非空板块`() {
-        val html = readFixtureOrNull() ?: return
+        val html = readSiteSnapshot("_javchu_home.html")
         useDomain(HanimeConstants.AV_URL)
         assertTrue(
             SiteIdentity.isAvSite,
@@ -200,7 +143,7 @@ class JavchuHomePageParseTest {
 
     @Test
     fun `newAnimeTrailer 的取行随 isAVSite 切换`() {
-        val html = readFixtureOrNull() ?: return
+        val html = readSiteSnapshot("_javchu_home.html")
 
         // AV 站：`getOrNull(if (isAVSite) 13 else 12)` 走 13，且走 `extractHanimeInfo()`，
         // 于是与同样取第 13 行的「他们在看」逐条相同。

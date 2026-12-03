@@ -1,6 +1,8 @@
 package lovehan1me.core.util
 
 import lovehan1me.Res
+import lovehan1me.cloudflare_retry_rejected
+import lovehan1me.core.domain.exception.CloudflareRetryRejectedException
 import lovehan1me.home_error_connect
 import lovehan1me.home_error_connection_interrupted
 import lovehan1me.home_error_connection_reset
@@ -29,17 +31,20 @@ import org.jetbrains.compose.resources.StringResource
  *   由关键词判据保留在 reset 分支内）；
  * - Parse / NoRoute → generic（旧路径里这两类消息本就落 generic，行为不变）。
  */
-fun Throwable.toNetworkErrorMessageRes(): StringResource = when (val failure = toNetworkFailure()) {
-    NetworkFailure.Dns -> Res.string.home_error_dns
-    NetworkFailure.Timeout -> Res.string.home_error_timeout
-    NetworkFailure.Ssl -> Res.string.home_error_ssl
-    NetworkFailure.Connect -> Res.string.home_error_connect
-    NetworkFailure.ConnectionReset -> legacyResetMessageRes()
-    NetworkFailure.Offline -> Res.string.home_error_connection_interrupted
-    is NetworkFailure.Http -> httpCodeMessageRes(failure.code)
-    NetworkFailure.Parse -> Res.string.home_error_generic
-    NetworkFailure.NoRoute -> Res.string.home_error_generic
-    is NetworkFailure.Other -> legacyKeywordMessageRes()
+fun Throwable.toNetworkErrorMessageRes(): StringResource {
+    if (this is CloudflareRetryRejectedException) return Res.string.cloudflare_retry_rejected
+    return when (val failure = toNetworkFailure()) {
+        NetworkFailure.Dns -> Res.string.home_error_dns
+        NetworkFailure.Timeout -> Res.string.home_error_timeout
+        NetworkFailure.Ssl -> Res.string.home_error_ssl
+        NetworkFailure.Connect -> Res.string.home_error_connect
+        NetworkFailure.ConnectionReset -> legacyResetMessageRes()
+        NetworkFailure.Offline -> Res.string.home_error_connection_interrupted
+        is NetworkFailure.Http -> httpCodeMessageRes(failure.code)
+        NetworkFailure.Parse -> Res.string.home_error_generic
+        NetworkFailure.NoRoute -> Res.string.home_error_generic
+        is NetworkFailure.Other -> legacyKeywordMessageRes()
+    }
 }
 
 /** HTTP 状态码 → 字符串资源（旧 "403"/"404"/"5xx" 关键字分支的等价迁移）。 */

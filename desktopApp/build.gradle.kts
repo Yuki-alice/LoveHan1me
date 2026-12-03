@@ -66,7 +66,7 @@ afterEvaluate {
     }
 }
 
-// Build both native helpers for the desktop distribution's host.
+// Build the WebView verification helper for the desktop distribution's host.
 val desktopIsWindows = providers.systemProperty("os.name").get().startsWith("Windows", ignoreCase = true)
 val verificationCrate = rootProject.layout.projectDirectory.dir("native/site-verification")
 val verificationTarget = layout.buildDirectory.dir("native/site-verification")
@@ -94,33 +94,8 @@ val buildSiteVerification = tasks.register<Exec>("buildSiteVerification") {
     )
 }
 
-val gatewayCrate = rootProject.layout.projectDirectory.dir("native/echgate")
-val gatewayTarget = layout.buildDirectory.dir("native/echgate")
-val gatewayExecutableName = if (desktopIsWindows) "echgate.exe" else "echgate"
-val gatewayExecutable = gatewayTarget.map { it.file("release/$gatewayExecutableName") }
-
-val buildEchGate = tasks.register<Exec>("buildEchGate") {
-    inputs.files(
-        gatewayCrate.file("Cargo.toml"),
-        gatewayCrate.file("Cargo.lock"),
-        gatewayCrate.dir("src"),
-    ).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.property("cargo", desktopCargo)
-    outputs.file(gatewayExecutable)
-
-    commandLine(
-        desktopCargo.get(),
-        "build", "--locked", "--release",
-        "--manifest-path", gatewayCrate.file("Cargo.toml").asFile.absolutePath,
-        "--target-dir", gatewayTarget.get().asFile.absolutePath,
-    )
-}
-
 tasks.processResources {
-    dependsOn(buildSiteVerification, buildEchGate)
-    from(gatewayExecutable) {
-        into("native/echgate")
-    }
+    dependsOn(buildSiteVerification)
     from(verificationExecutable) {
         into("native/site-verification")
     }

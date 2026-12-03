@@ -132,6 +132,7 @@ kotlin {
         androidMain.dependencies {
             // Android 端沿用 OkHttp 引擎，可把现有 HDns / DoH / HCookieJar /
             // HProxySelector / Cloudflare 拦截器整条链路直接注入 Ktor，避免重写
+            implementation(libs.conscrypt.android)
             implementation(libs.ktor.client.okhttp)
 
             // SharedPreferences → DataStore 的历史迁移只在 Android 侧存在
@@ -172,6 +173,7 @@ kotlin {
         // jvm("desktop") 是自定义目标名，Gradle 不生成类型化访问器，需用 by getting
         val desktopMain by getting {
             dependencies {
+                implementation(libs.conscrypt.desktop)
                 // 桌面端是 JVM，同样可用 OkHttp 引擎复用现有拦截器链
                 implementation(libs.ktor.client.okhttp)
                 // M1：Dispatchers.Main 的桌面实现（Swing EDT，供 viewModelScope）。
@@ -224,6 +226,7 @@ kotlin {
         val iosTest by getting {
             dependencies {
                 implementation(kotlin("test"))
+                implementation(libs.ktor.client.mock)
             }
         }
 

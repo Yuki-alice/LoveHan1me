@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
@@ -41,7 +42,7 @@ import org.openani.mediamp.source.UriMediaData
  *
  * 网络/ECH/超分全复用 P1-P4 成果：
  * - [mediaSourceInterceptor] 里按 UriMediaData 重建 MediaSource，HTTP 栈仍是
- *   本仓 [EchGateDataSourceFactory]（逐请求 ECH 改写，顶层与 HLS 分片各自携带网关头）；
+ *   应用注入的 OkHttp 数据源（保留清单与分片原始 URL）；
  * - 超分档位照旧 [ExoSuperResolution.effectsFor] 热换，失败降级 OFF 不断播。
  *
  * impl 直调边界：mediamp 只禁 transport/lifecycle 类调用（play/seek/release 等），
@@ -65,21 +66,16 @@ class MediampExoPlaybackEngine(
 
     // ⚠️ init 块在文件末尾（companion object 之前）—— 不能挪回这里，原因见那里的注释。
 
-    // ── 网络：ECH 逐请求改写（复用 P1 的 EchGateDataSource） ──
-
-    /**
-     * mediamp 默认 MediaSource 用它自己的 DefaultHttpDataSource（无 ECH/无自定义 UA 路径）。
-     * 这里在 open 钩子里原样重建为旧引擎的 HTTP 栈：UA/headers/ECH 三者行为不变。
-     */
     private fun interceptMediaSource(source: MediaSource, data: MediaData): MediaSource {
         val uriData = data as? UriMediaData ?: return source
-        val httpFactory = DefaultHttpDataSource.Factory()
+        val httpFactory = (network as? AndroidPlayerNetworkConfig)?.mediaHttpClient?.let { client ->
+            OkHttpDataSource.Factory(client)
+                .setUserAgent(network.userAgent)
+                .setDefaultRequestProperties(uriData.headers)
+        } ?: DefaultHttpDataSource.Factory()
             .setUserAgent(network.userAgent)
             .setDefaultRequestProperties(uriData.headers)
-        // ECH 网关：顶层 manifest 与 HLS 分片各自在 open() 时改写
-        // （工厂级加头会把顶层域名错贴到分片上，故不在此加）。
-        val dataSourceFactory =
-            DefaultDataSource.Factory(appContext, EchGateDataSourceFactory(httpFactory, network))
+        val dataSourceFactory = DefaultDataSource.Factory(appContext, httpFactory)
         val item = MediaItem.fromUri(uriData.uri)
         return if (uriData.uri.substringBefore('?').endsWith(".m3u8", ignoreCase = true)) {
             HlsMediaSource.Factory(dataSourceFactory).createMediaSource(item)

@@ -227,8 +227,8 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="use_built_in_hosts_summary">Mapping of hosts to IP provided by the app\nCustom hosts take priority if configured\nVPN? What's that?</string>
     <string name="auto_built_in_hosts">Auto-select built-in nodes</string>
     <string name="auto_built_in_hosts_summary">Prefer built-in IPs for site domains, fall back to system DNS when none connect\nOn by default: system DNS resolves these domains to unreachable addresses</string>
-    <string name="use_ech_gate">ECH gateway (direct, no proxy · experimental)</string>
-    <string name="use_ech_gate_summary">Experimental: route site traffic through the local ECH gateway so the SNI is encrypted and cannot be reset\nFirst load may take a few seconds (waiting for the gateway); falls back to direct/proxy on failure\nAvailable on desktop, Android and iOS (media playback on iOS still uses a direct connection)</string>
+    <string name="use_ech_gate">Direct ECH (experimental)</string>
+    <string name="use_ech_gate_summary">Try encrypted TLS on supported site domains when they connect directly. Safe reads can fall back to regular HTTPS.</string>
     <string name="ech_gate_status_running">Gateway running (127.0.0.1:%1$d)</string>
     <string name="ech_gate_status_starting">Gateway starting…</string>
     <string name="ech_gate_status_stopped">Gateway not running</string>
@@ -261,18 +261,15 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="egress_per_domain_thirdparty">Third-party</string>
     <string name="egress_per_domain_override">Forced: %1$s</string>
     <string name="egress_follow_global">Follow global (%1$s)</string>
-    <string name="gate_args_title">Gateway parameters</string>
-    <string name="gate_args_timeout">Upstream timeout (s)</string>
-    <string name="gate_args_timeout_summary">Total upstream dial + fetch budget. 15s by default (5–120).</string>
+    <string name="gate_args_title">ECH configuration</string>
     <string name="gate_args_doh">DoH endpoint (for ECH config)</string>
-    <string name="gate_args_doh_summary">JSON endpoint; empty = gateway default. Must be https, e.g. https://dns.alidns.com/resolve. Wire-format endpoints (…/dns-query) will not work here.</string>
+    <string name="gate_args_doh_summary">HTTPS JSON endpoint for ECH records. Leave blank to use the built-in resolvers.</string>
     <string name="gate_args_echb64">ECH config (base64)</string>
-    <string name="gate_args_echb64_summary">Pin a known-good ECH config to skip DoH fetching; empty = auto-fetch. If it cannot be decoded the gateway silently falls back to DoH.</string>
+    <string name="gate_args_echb64_summary">Enter a known ECH public configuration to use it directly. Leave blank for automatic lookup.</string>
     <string name="gate_args_default">Default</string>
     <string name="gate_args_overridden">Overridden</string>
     <string name="gate_args_invalid_doh">DoH endpoint must start with https://</string>
     <string name="gate_args_invalid_b64">ECH config is not valid base64</string>
-    <string name="gate_args_ios_restart_note">Takes effect on next launch on iOS (the gateway is started once at launch and cannot be restarted from settings yet)</string>
     <string name="proxy_rule_custom">Custom rules</string>
     <string name="proxy_rule_custom_empty">None yet — built-in rules only</string>
     <string name="proxy_rule_custom_count">%1$d added (applies in "Restricted domains only")</string>
@@ -282,14 +279,12 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="egress_copy">Copy</string>
     <string name="egress_close">Close</string>
     <string name="egress_outlet_title">Current egress</string>
-    <string name="egress_outlet_via_gate">Gateway (last %1$d min, %2$d attempts)</string>
+    <string name="egress_outlet_via_gate">Direct ECH (%2$d in the last %1$d min)</string>
     <string name="egress_outlet_via_default">Current network egress (last %1$d min, %2$d attempts)</string>
-    <string name="egress_outlet_mixed">Gateway %1$d · current egress %2$d</string>
+    <string name="egress_outlet_mixed">Direct ECH %1$d · regular routes %2$d</string>
     <string name="egress_outlet_none">No egress attempts yet (likely cache hits)</string>
-    <string name="egress_ech_acceptance">ECH acceptance %1$s (gateway ok %2$d/%3$d)</string>
-    <string name="egress_gate_retry">Retry gateway</string>
-    <string name="egress_gate_retry_summary">Gateway failed to start; tap to retry</string>
-    <string name="egress_report_step_gateway">Gateway</string>
+    <string name="egress_ech_acceptance">Direct ECH success rate %1$s (%2$d/%3$d)</string>
+    <string name="egress_report_step_gateway">Direct ECH</string>
     <string name="egress_report_step_route">Egress</string>
     <string name="egress_report_step_quality">Quality</string>
     <string name="egress_report_step_domain">Domain health</string>
@@ -300,13 +295,21 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="egress_report_verdict_healthy">All good; nothing to do</string>
     <string name="egress_report_verdict_gateway_failed">Gateway is not running; restricted domains fall back. Tap "Retry gateway" to start it</string>
     <string name="egress_report_verdict_no_route">Gateway is up but no egress is available; enable the gateway or configure a proxy / hosts</string>
-    <string name="egress_report_verdict_domains_melted">Some domains' gateway egress is tripped; wait for cooldown or switch mirrors and retry</string>
+    <string name="egress_report_verdict_domains_melted">Direct ECH is temporarily paused for some domains. Regular routes are still available.</string>
     <string name="egress_report_verdict_unstable">Egress has failures but nothing is tripped; if it persists, use "Force route" to switch</string>
     <string name="egress_report_verdict_no_data">No egress samples in the recent window (maybe all cache hits); check again after normal use</string>
     <string name="network_platform_limits_title">Not configurable on this platform</string>
     <string name="network_platform_limits_ios">Custom DNS and custom hosts follow the system settings here and cannot be set in the app. HTTP/SOCKS proxy can be set in the app below and takes effect immediately (in-app transport is rebuilt on change; system proxy follows system settings). The ECH gateway, route override and diagnostics below are fully available.</string>
     <string name="proxy_ios_live_note">Proxy takes effect immediately in the app (transport rebuilt on change); the system proxy is decided by system settings.</string>
-    <string name="network_gate_section">ECH gateway</string>
+    <string name="network_route_rules">Routing rules</string>
+    <string name="network_route_rule_count">Domain overrides: %1$d</string>
+    <string name="network_dns_and_ech">DoH and ECH</string>
+    <string name="network_dns">DNS</string>
+    <string name="network_open_diagnostics">View diagnostics</string>
+    <string name="network_system_dns">System DNS</string>
+    <string name="network_ios_dns_note">DNS and Hosts follow system settings.</string>
+    <string name="network_ios_proxy_note">Applies to in-app HTTP requests. Video playback uses the system player.</string>
+    <string name="network_gate_section">Direct ECH</string>
     <string name="network_diag_section">Connection diagnostics</string>
     <string name="custom_hosts">Custom Hosts</string>
     <string name="custom_hosts_format">Multiple IPs separated by commas, e.g. 1.2.3.4,5.6.7.8</string>
@@ -314,7 +317,7 @@ Some mirrors may not support login, may not share cookies, may fail verification
     <string name="network_hosts_import">Import Hosts</string>
     <string name="network_hosts_import_summary">Pick a hosts file or paste text; only IP literals are imported</string>
     <string name="network_config_export">Export Network Config</string>
-    <string name="network_config_export_summary">Save DNS, gateway, proxy and mirror settings to a JSON file</string>
+    <string name="network_config_export_summary">Save DNS, ECH, proxy and mirror settings to a JSON file</string>
     <string name="network_hosts_import_success">Imported %d IP(s)</string>
     <string name="network_config_export_success">Network config exported</string>
     <string name="network_config_export_failed">Export failed</string>
@@ -719,6 +722,7 @@ Recommendations are as follows:\n
     <string name="confirm_move_videos">Are you sure you want to move %1$d videos to group %2$s?</string>
     <string name="cloudflare_ip_block_warning">We detected that your IP is located in Japan or has been blacklisted by CloudFlare. This is not an issue with the app itself. For security reasons, CloudFlare periodically blocks certain high-risk IP addresses. We recommend switching to a different VPN node or changing your network environment before trying again.</string>
     <string name="cloudflare_network_mismatch">Unable to verify under the current network environment. If you are using built‑in hosts to access the site, please note that the CloudFlare verification page does not currently support custom hosts resolution. This may cause the verification node and the main site to be resolved to different regions, leading to inconsistent access environments and verification failures. This issue cannot be resolved at the moment. Please try switching to a “cleaner” IP or network environment and try again.</string>
+    <string name="cloudflare_retry_rejected">The site requested Cloudflare verification again after the browser check. The app could not load the page.</string>
     <string name="ssl_handshake_error">SSL secure connection failed. This may be due to incorrect system time, network interception, or certificate verification failure. Please check your time settings and switch to another network environment before retrying.</string>
     <string name="home_error_dns">Unable to resolve the server address. Please check your network connection or DNS settings and try again.</string>
     <string name="home_error_timeout">The connection timed out. Your network may be slow or the server may not be responding. Please try again later.</string>
@@ -1005,8 +1009,9 @@ Recommendations are as follows:\n
     <string name="replies_count">%1$d replies</string>
     <string name="collapse_replies">Hide replies</string>
     <string name="cf_desktop_window_opening">Opening a separate verification window…</string>
-    <string name="cf_desktop_browser_session">Complete the check on the site. You can continue browsing in that window.</string>
+    <string name="cf_desktop_browser_session">Complete the check in the verification window. The app will retry your request when it finishes.</string>
     <string name="cf_desktop_window_failed">The verification window could not open. Try again or continue in your browser.</string>
     <string name="cf_desktop_window_invalid">The verification address is invalid.</string>
     <string name="cf_desktop_browser_failed">Could not open the system browser.</string>
+    <string name="verification_proxy_unavailable">This WebView could not apply the verification proxy settings.</string>
 </resources>

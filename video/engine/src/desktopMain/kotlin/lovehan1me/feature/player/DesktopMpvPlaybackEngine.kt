@@ -79,19 +79,9 @@ class DesktopMpvPlaybackEngine(
     /**
      * 覆盖基类：桌面要先做网关改写、下发 mpv 选项，网关链路失败还要补一次直连重试。
      *
-     * @param allowGate 本次允许走 ECH 网关。回退重试时传 false 强制直连。
      */
-    override suspend fun openMedia(request: PlaybackRequest) = openMedia(request, allowGate = true)
-
-    private suspend fun openMedia(request: PlaybackRequest, allowGate: Boolean) {
-        // ⚠️ 直链尾部是 `?secure=<token>,<expiry>` —— 限时访问凭据，只打 origin+path，
-        // 查询串整体省略（调试时如需核对，看请求头/网关日志，别把凭据抄进终端与日志文件）。
-        LogUtil.d(TAG, "load: ${request.uri.substringBefore('?')} (query 已省略, headers=${request.headers.keys})")
-        // 网关改写只算一次：失败时要靠它判断"刚才是不是走的网关"。
-        val gateRewrite = if (allowGate) network.rewriteForGate(request.uri) else null
-        val (mediaUri, mediaHeaders) = gateRewrite
-            ?.let { (url, gateHeaders) -> url to (request.headers + gateHeaders) }
-            ?: (request.uri to request.headers)
+    override suspend fun openMedia(request: PlaybackRequest) {
+        LogUtil.d(TAG, "load: ${request.uri.substringBefore('?')} (headers=${request.headers.keys})")
         try {
             // 惰性初始化先在 Default 线程摸热：万一启动预载尚未完成，
             // 这里也只会挂起等待，不会把 EDT 阻塞在 lazy 锁上。
@@ -101,7 +91,7 @@ class DesktopMpvPlaybackEngine(
             // 在受限网络下表现为 mpv_error=-13（LOADING_FAILED）——页面能开、视频永远转圈。
             // 网络选项与「MPV 高级设置」同批下发，都在"打开流"那一步之前生效。
             mpvHandle()?.let { handle ->
-                applyNetworkOptions(handle, mediaUri)
+                applyNetworkOptions(handle, request.uri)
                 enhancementLock.withLock {
                     runCatching { restoreEnhancementPresentation(handle) }
                         .onFailure { LogUtil.w(TAG, "恢复 mpv 基线失败：${it.message}") }
@@ -117,37 +107,16 @@ class DesktopMpvPlaybackEngine(
             // 落到原生，而本协程不在 main dispatcher 上，补的那一次只会被
             // mediamp 的 checkMainThread 拒成播放错误。
             player.setMediaData(
-                data = UriMediaData(mediaUri, mediaHeaders),
+                data = UriMediaData(request.uri, request.headers),
                 playWhenReady = playWhenReadyFor(request),
                 startPositionMillis = startPositionFor(request),
             )
-            // 阶段 4.2：网关链路结局上报（只此一处成功点；失败走下面的 catch）。
-            // 注意这是"引擎侧观察到的加载结局"：mpv 的 loadfile 之后才异步拉流，
-            // 同步 setMediaData 返回不代表字节到齐 —— 但本方法与 catch 的口径一致
-            //（失败回退也只兜同步抛），不假装看到了全部。
-            if (gateRewrite != null) network.onGateLoadOutcome(request.uri, ok = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // R2：失败即停（学 animeko）。此前这里 1.5s 后静默重载同一 URL，
             // 纹理未释放就再开一流；手动重试（错误卡按钮调 load()）还在。
             LogUtil.e(TAG, "load failed", e)
-            // ⚠️ 网关失败必须补一次直连重试：mpv 的 URL 是**静态重写**成
-            // `127.0.0.1:<port>` 的，网关回 502（上游拨不通/连接被关）时
-            // ffmpeg 直接拿到 502，mpv 报 mpv_error=-13 结束 —— 而 OkHttp 链路
-            // 有 `EchGateInterceptor` 的"回退直连"兜底，两条链路行为不一致，
-            // 症状就是"同一部片，封面能刷出来、视频打不开"。这里补上同一份兜底，
-            // 只重试一次（直连不通就真的不通，别循环）。
-            if (gateRewrite != null) {
-                // 先记网关这次失败再回退（F9）：视频域据此能独立熔断，回退成功不代表网关是好的。
-                network.onGateLoadOutcome(request.uri, ok = false, reason = e.message)
-                LogUtil.w(
-                    TAG,
-                    "网关链路加载失败，回退直连重试一次 ${request.uri.substringBefore('?')}",
-                )
-                openMedia(request, allowGate = false)
-                return
-            }
             throw e
         }
     }
@@ -497,12 +466,6 @@ class DesktopMpvPlaybackEngine(
      */
     private fun applyNetworkOptions(handle: MPVHandle, mediaUri: String) {
         // ⚠️ 判据是 **mediaUri 本身是不是网关回环地址**，不是"网关有没有在跑"：
-        // 网关启用时 URL 被改写到 127.0.0.1（见 [PlayerNetworkConfig.rewriteForGate]），
-        // 而 ffmpeg 的 http_proxy 没有 bypass 列表，设了它连回环请求也会被代理出去；
-        // 但引擎的"网关失败 → 回退直连"分支（[openMedia]）用的是**真实源站 URL**，
-        // 那时必须设代理 —— 视频 CDN 多为 CDN77 之类的非 CF 边缘，ECH 帮不上忙，
-        // 不设代理的结果就是裸直连的 `Connection refused`。
-        // 两个方向的判据统一由 [PlayerNetworkConfig.proxyUrlFor] 的实现方给出。
         val proxy = network.proxyUrlFor(mediaUri)
         if (proxy != null) {
             val ok = handle.setPropertyString("http-proxy", proxy)
@@ -686,10 +649,6 @@ class DesktopMpvPlaybackEngine(
         }
     }
 }
-
-// `mediaUrlForGate` / `resolveMediaProxyUrl` 已搬入 `:shared` 的 `data.network`
-//（`PlayerWiring.desktop.kt` + `gateRewrite`）：网关判定与代理选择是应用层策略，
-// 不属于引擎内核。引擎经 [PlayerNetworkConfig] 拿结果，不再直读网关与选择器。
 
 /**
  * 分辨率门控：两条边都放大不到 1 倍时这档没意义（Anime4K 是放大链，等比或缩着放

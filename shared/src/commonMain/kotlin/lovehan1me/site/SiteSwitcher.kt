@@ -16,7 +16,6 @@ import lovehan1me.data.SettingsRepository
 import lovehan1me.data.clearMemoryCookies
 import lovehan1me.data.clearWebCookies
 import lovehan1me.data.network.CsrfTokenProvider
-import lovehan1me.data.network.ensureEchGateway
 import lovehan1me.feature.video.PreviewCommentPrefetcher
 
 /**
@@ -95,7 +94,6 @@ object SiteSwitcher {
         //    + 确保 ECH 网关在运行（开着开关但进程死了，借切换复活）。
         //    站点地址由 service 每请求实时解析，切换不需要重建任何实例。
         rebuildSystemProxy()
-        ensureEchGateway()
 
         resetSiteState(previous, domain)
         onBeforeRecompose()
@@ -112,7 +110,6 @@ object SiteSwitcher {
                 val current = SettingsRepository.domainName
                 rebuildSystemProxy()
                 if (SiteIdentity.videoSiteFor(previous).id != SiteIdentity.videoSiteFor(current).id) {
-                    ensureEchGateway()
                     resetSiteState(previous, current)
                     _generation.value++
                 }
@@ -171,7 +168,6 @@ object SiteSwitcher {
 
         SettingsRepository.update { it.copy(domainName = domain) }
         rebuildSystemProxy()
-        ensureEchGateway()
         true
     }
 

@@ -31,3 +31,12 @@
 #   -keep class is.xyz.mpv.** / -keep class lis.xyz.mpv.**   ← mpv-android，随 Android mpv 内核移除
 #   -keepclasseswithmembernames class me.lovehan1me.ui.screen.video.VideoRouteHostScreenKt
 #       { native <methods>; }                                ← 旧包名，且本仓该文件已无 native 方法
+
+# Conscrypt discovers this policy method via reflection.
+-keepclassmembers class lovehan1me.data.network.JvmEchTransport$PolicyTrustManager {
+    public org.conscrypt.NetworkSecurityPolicy getNetworkSecurityPolicy();
+}
+-keepclassmembers class lovehan1me.data.network.AndroidEchTrustManager {
+    public java.util.List checkServerTrusted(java.security.cert.X509Certificate[], java.lang.String, java.lang.String);
+}
+-keepnames class org.conscrypt.**
